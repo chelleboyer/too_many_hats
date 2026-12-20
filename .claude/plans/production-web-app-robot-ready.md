@@ -4,11 +4,11 @@
 
 ## START HERE (state of the disk when this plan was handed off, 2026-12-20)
 
-- **Nothing is implemented.** The repo is still the original nine tracked files at commit `68ea03b` on `main`, working tree clean apart from the untracked `.claude/` folder. File and line references under CONTEXT REFERENCES are to those files at the repo root, before task 1 moves them.
+- **Nothing is implemented.** The app code is still the original nine tracked files from commit `68ea03b`. This plan and its spikes are committed on the branch `feature/production-web-app-robot` (not pushed); build on that branch. File and line references under CONTEXT REFERENCES are to those files at the repo root, before task 1 moves them.
 - **`.venv` exists** (gitignored, Python 3.11.9) with `langgraph`, `langgraph-checkpoint-sqlite`, `fastapi`, `uvicorn[standard]`, `httpx`, `pytest` and `pyttsx3` installed. `ruff`, `mypy`, `pytest-cov` and `reachy-mini` are not installed yet; tasks 1 and 14 install them through the extras.
 - **Verified spikes are saved** in `.claude/plans/spikes/` (see its `README.md`): the WebSocket bridge and SQLite saver check, the mock-simulator pose run, the threaded speech test, and the daemon's NFC responses as JSON. They are reference material; do not import them from the app or ship them.
 - **The Reachy Mini SDK is not vendored.** Its source is readable at `C:\code\karen_whisperer\.venv\Lib\site-packages\reachy_mini` (version 1.16.0); every `reachy_mini/...:line` reference in this plan points there. `C:\code\karen_whisperer` is the user's working Reachy Mini app and the house-style reference. Read from it, never edit it.
-- **Branch first.** Work on a feature branch (for example `feature/production-web-app-robot`), not on `main`. Commit only when the user asks.
+- **Branch.** Stay on `feature/production-web-app-robot`; do not work on `main`. Commit only when the user asks.
 - **Order.** Tasks 1-13 (web app) must be green before tasks 14-20 (robot). Stopping after task 13 leaves a complete, shippable browser app.
 - **Hardware.** The robot is a Reachy Mini Lite on USB. The NFC kit is not fitted yet, so Level 4b is for the user to run later; do not attempt to start the real daemon or move the real robot.
 
