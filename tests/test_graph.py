@@ -7,20 +7,25 @@ never breaks these. The real hats.json gets its own validity check below.
 from itertools import permutations
 
 import pytest
+from wardrobe import TEST_HATS
+from langchain_core.runnables import RunnableLambda
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
-from graph import FINALE, HATS, build_graph, step
+from too_many_hats.hats import RESERVED
+from too_many_hats.graph import HATS, FINALE, step, build_graph
+from too_many_hats.adapters import POSTURES
 
-# Fixed wardrobe for behavior tests, independent of hats.json.
-TEST_HATS = {
-    "crown": {"persona": "Executive", "capabilities": ["Strategic planning", "Decision making", "Delegation"]},
-    "pirate": {"persona": "Finance Manager", "capabilities": ["Budget management", "Cost control"]},
-    "chef": {"persona": "Project Manager", "capabilities": ["Resource allocation", "Deadline management"]},
-}
-RESERVED = {"remove", "status", "reset", "quit", "ask"}
 
-MEMORY = ("active_hat", "active_persona", "capabilities", "responsibilities",
-          "hat_history", "switch_count", "fatigue_level", "finale_delivered")
+MEMORY = (
+    "active_hat",
+    "active_persona",
+    "capabilities",
+    "responsibilities",
+    "hat_history",
+    "switch_count",
+    "fatigue_level",
+    "finale_delivered",
+)
 
 
 @pytest.fixture
@@ -55,9 +60,7 @@ def test_finale_follows_intro_with_head_drop_and_pause(graph):
         state = step(graph, "t", tag=hat)
     kinds = [kind for kind, _ in state["actions"]]
     assert kinds == ["move", "say", "move", "pause", "say"]
-    assert [list(a) for a in state["actions"][2:]] == [
-        ["move", "lower_head"], ["pause", 3], ["say", FINALE]
-    ]
+    assert [list(a) for a in state["actions"][2:]] == [["move", "lower_head"], ["pause", 3], ["say", FINALE]]
 
 
 def test_finale_is_delivered_once_per_session(graph):
@@ -142,6 +145,41 @@ def test_model_writes_the_intro_but_never_the_finale():
         state = step(graph, "t", tag=hat)
     assert said(state) == ["intro three", FINALE]
     assert said(step(graph, "t", question="Budget?")) == ["an answer"]
+
+
+def _broken(_prompt):
+    raise RuntimeError("model is down")
+
+
+def test_failing_model_falls_back_to_the_templates(caplog):
+    plain = build_graph(hats=TEST_HATS)
+    graph = build_graph(model=RunnableLambda(_broken), hats=TEST_HATS)
+    with caplog.at_level("WARNING", logger="too_many_hats.graph"):
+        for hat in TEST_HATS:
+            expected = step(plain, "t", tag=hat)
+            state = step(graph, "t", tag=hat)
+            assert said(state) == said(expected)
+    assert said(state)[-1] == FINALE
+    assert said(step(graph, "t", question="Budget?")) == said(step(plain, "t", question="Budget?"))
+    assert "Model call failed; using template" in caplog.text
+
+
+def test_blank_model_output_falls_back_to_the_template():
+    plain = build_graph(hats=TEST_HATS)
+    graph = build_graph(model=FakeListChatModel(responses=["   "]), hats=TEST_HATS)
+    assert said(step(graph, "t", tag="crown")) == said(step(plain, "t", tag="crown"))
+
+
+def test_question_without_a_hat_never_calls_the_model():
+    graph = build_graph(model=RunnableLambda(_broken), hats=TEST_HATS)
+    assert "not wearing a hat" in said(step(graph, "t", question="Who are you?"))[0]
+
+
+@pytest.mark.parametrize("order", list(permutations(TEST_HATS)))
+def test_every_move_is_a_known_posture(graph, order):
+    moves = [value for hat in order for kind, value in step(graph, "t", tag=hat)["actions"] if kind == "move"]
+    assert moves[-1] == "lower_head"
+    assert set(moves) <= set(POSTURES)
 
 
 @pytest.mark.parametrize("name", HATS)

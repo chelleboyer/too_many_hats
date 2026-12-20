@@ -1,72 +1,267 @@
+---
+title: Too Many Hats
+emoji: 🎩
+colorFrom: green
+colorTo: yellow
+sdk: static
+pinned: false
+short_description: Reachy Mini wears three hats and learns what Todd feels like
+tags:
+ - reachy_mini
+ - reachy_mini_python_app
+---
+
 # Too Many Hats
 
 Reachy Mini wears three hats, accumulates three jobs, and learns what Todd feels like.
 
+One codebase runs three ways:
+
+| Mode | Start | Hats come from | Output goes to |
+|---|---|---|---|
+| Browser only | `too-many-hats-web` | browser clicks | a drawn robot in the browser |
+| Simulated robot | `reachy-mini-daemon --mockup-sim` (or `--sim`), then `too-many-hats-robot` | browser clicks (the daemon turns NFC off in simulation) | simulated Reachy + browser mirror |
+| Real robot | Reachy Mini Control (the daemon), then `too-many-hats-robot` or the dashboard tile | real hats on the NFC reader, and browser clicks | real Reachy + browser mirror |
+
+There is also a terminal version, `too-many-hats`, where you type the hat names.
+
+## Layout
+
 ```text
+pyproject.toml
 too_many_hats/
-  main.py               # controller and entry point; `play()` is the output adapter
-  graph.py              # state, nodes, routing, checkpointing
-  keyword_simulator.py  # keyboard input adapter (stands in for NFC)
-  hats.json             # persona configuration
-  test_graph.py         # graph behavior tests
-  test_simulator.py     # keyword parsing and controller tests
+  hats.json             # the wardrobe: the only place hats are defined
+  hats.py               # loads and validates hats.json
+  config.py             # HATS_* settings, optional chat model, logging
+  graph.py              # state, nodes, routing, checkpointing (LangGraph); no I/O
+  keyword_simulator.py  # typed keywords -> input events
+  adapters.py           # input/output interfaces; terminal, keyboard, scripted and recording devices
+  controller.py         # routes an input event to the graph
+  hub.py                # SessionHub: the one path every event takes
+  cli.py                # terminal app
+  web/app.py            # REST + WebSocket API and the standalone web server
+  web/schemas.py        # request and response shapes
+  static/               # browser UI: index.html, app.js, style.css (no build step)
+  main.py               # the Reachy Mini app (the only module that needs the SDK)
+  robot/poses.py        # what each posture means on the real robot
+  robot/speech.py       # offline text to speech
+  robot/reachy_output.py  # actions -> robot motion and speech
+  robot/nfc_input.py    # NFC reader -> hat events
+  robot/tags.py         # too-many-hats-tags: write and check hat tags
+tests/
+index.html  style.css   # landing page required by the Reachy Mini app platform
 ```
 
-## Run
+## Install
+
+Requires Python 3.11 or newer.
 
 ```bash
-pip install -r requirements.txt
-python main.py     # crown | pirate | chef | remove | status | reset | quit | ask <question>
+python -m venv .venv
+source .venv/Scripts/activate      # Linux/macOS: source .venv/bin/activate
+pip install -e ".[dev]"            # web app, terminal app and the test tools
+pip install -e ".[dev,robot]"      # add this for the simulator or the real robot
 pytest
 ```
 
-Templates generate the speech by default. To use an LLM:
+## Run in a browser
 
 ```bash
-pip install langchain langchain-anthropic
-HATS_MODEL=anthropic:claude-haiku-4-5 python main.py
+too-many-hats-web
 ```
 
-`HATS_THRESHOLD=5 python main.py` delays the finale for longer demos.
+Open http://127.0.0.1:8765. Click a hat: the robot changes posture, introduces its persona and adds the
+hat's responsibilities. The third hat ends with the head lowering, a three-second pause and the finale.
+Ask a question, remove the hat, or reset.
+
+Session memory is kept in `hats.sqlite3` in the folder you start the server from, so it survives a
+restart. To wipe it, press Reset in the page or delete the file. `HATS_DB=:memory:` keeps nothing.
+
+The server has **no authentication** and listens on `127.0.0.1` only. Do not expose it to a network you
+do not trust.
+
+## Run in the terminal
+
+```bash
+too-many-hats     # crown | pirate | chef | remove | status | reset | quit | ask <question>
+```
+
+One in-memory session; nothing is saved.
+
+## Rehearsal mode
+
+The robot's topology with fake devices: a keyboard attached to the *server* stands in for the NFC reader,
+the terminal stands in for the robot's body, and the browser watches.
+
+```bash
+HATS_INPUT=keyboard HATS_OUTPUT=terminal HATS_DB=:memory: too-many-hats-web
+```
+
+Open http://127.0.0.1:8765/?session=robot and type `crown`, `pirate`, `chef` in the terminal. The terminal
+prints each line and the browser robot performs the same sequence.
+
+## Robot
+
+### Simulator
+
+Nothing else may be running a daemon: close Reachy Mini Control first. **Never run two daemons.**
+
+```bash
+reachy-mini-daemon --mockup-sim --headless      # terminal 1: a robot with no physics and no window
+too-many-hats-robot                             # terminal 2
+```
+
+Open http://127.0.0.1:8765. The page opens on the robot's session, so clicking a hat moves the simulated
+robot and the drawn one together. The log says the NFC reader is not available; that is expected, because
+the daemon switches NFC off in simulation.
+
+For the 3D simulator, `pip install -e ".[sim]"` and start the daemon with `--sim` instead. Watch the head:
+`droop` and `lower_head` must tilt it down and `head_tilt` must lean it sideways. If the pitch goes up
+instead, negate the pitch values in `too_many_hats/robot/poses.py`. That file is where all four postures
+are tuned.
+
+An automated check of the motion path against the mock simulator:
+
+```bash
+reachy-mini-daemon --mockup-sim --no-nfc --no-media --headless --fastapi-port 8011 &
+HATS_SIM_PORT=8011 python -m pytest -m sim -q --no-cov ; kill %1
+```
+
+### Preparing the hats
+
+Each hat carries an NFC tag whose text is the hat's name. With the robot connected and the reader on:
+
+```bash
+too-many-hats-tags list           # hat names that can be written
+too-many-hats-tags status         # is the reader connected and switched on
+too-many-hats-tags write crown    # hold a tag on the reader; ends with "verified"
+too-many-hats-tags read           # what is on the tag that is on the reader
+```
+
+### Real robot checklist
+
+1. Update Reachy Mini Control so the daemon is on the 1.16 line (the NFC routes need it), power the robot, connect USB, open Reachy Mini Control. Nothing else may be running a daemon.
+2. `too-many-hats-tags status` shows `connected: true`. If it shows `DISABLED`, switch the reader on in Reachy Mini Control.
+3. For each hat: hold its tag on the reader and run `too-many-hats-tags write crown` (then `pirate`, `chef`); each ends with "verified". Fix the tags inside the hats.
+4. `too-many-hats-robot`, open `http://127.0.0.1:8765`.
+5. Put the crown on: the robot sits upright and speaks the Executive line through its own speaker; the browser shows the same.
+6. Swap to the pirate hat, then the chef hat: head tilt, then droop, head lowers, three-second pause, "Now I know what Todd feels like."
+7. Take the hat off: the browser shows no hat within about a second. Nudge a hat without removing it: nothing happens.
+8. Put an untagged or unknown card on the reader: nothing happens and the log has one warning.
+9. Press Reset in the browser, repeat the story in a different order.
+10. Stop the app from the dashboard or with Ctrl+C: it exits cleanly and the daemon stays up.
+11. Note anything to tune: pose angles, speech rate, the removal debounce (`HATS_NFC_ABSENT_POLLS`), poll interval.
+
+### Dashboard tile
+
+To make the app appear in the Reachy Mini dashboard, install this repo into the dashboard's app
+environment (editable, so edits apply on the next start):
+
+```powershell
+& "<dashboard app venv>\Scripts\python.exe" -m pip install -e "C:\code\too_many_hats[robot]"
+```
+
+### Robot notes
+
+- Every start of the robot app clears the robot's session, so a demo never begins already tired. Its
+  memory is in-process unless `HATS_DB` names a file.
+- Speech is the operating system's offline voice (`pyttsx3`), played through the robot's speaker.
+  `HATS_SPEECH=off` makes the robot move without speaking. On Linux `pyttsx3` needs `espeak` installed.
+- Taking a hat off is silent: the robot does not react, but the browser shows the bare head.
+- Reset stands the robot back up. A hat still on the reader then counts as the first hat of the new story.
+- A hat counts as removed after `HATS_NFC_ABSENT_POLLS` empty readings in a row, so a nudged hat is not
+  treated as taken off. An unknown tag never removes the current hat.
+- The app's page is served on port 8765 on all interfaces, behind the SDK's local-network guard.
+
+## Settings
+
+All optional, all environment variables. A bad value stops the program at startup with a one-line message.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HATS_THRESHOLD` | `3` | hat activations before the finale (1 or more) |
+| `HATS_MODEL` | unset | a LangChain model id such as `anthropic:claude-haiku-5-5`; unset uses the built-in templates |
+| `HATS_MODEL_TIMEOUT` | `10` | seconds to wait for the model before using the template |
+| `HATS_DB` | `hats.sqlite3` (`:memory:` in the robot app) | SQLite file for session memory; `:memory:` keeps nothing |
+| `HATS_HOST` | `127.0.0.1` | address the web server listens on (ignored by the robot app) |
+| `HATS_PORT` | `8765` | port of the web server (ignored by the robot app, which always uses 8765) |
+| `HATS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` |
+| `HATS_INPUT` | `none` | `keyboard` attaches a terminal prompt to the robot session (rehearsal) |
+| `HATS_OUTPUT` | `none` | `terminal` prints the robot session's actions (rehearsal) |
+| `HATS_ROBOT_SESSION` | `robot` | id of the session the robot and the rehearsal devices use |
+| `HATS_DAEMON_URL` | `http://127.0.0.1:8000` | the Reachy Mini daemon, for NFC |
+| `HATS_SPEECH` | `robot` | `off` to move without speaking |
+| `HATS_NFC_INTERVAL` | `0.25` | seconds between NFC polls |
+| `HATS_NFC_ABSENT_POLLS` | `3` | empty polls in a row before a hat counts as removed |
+
+## Using a language model
+
+Templates write the speech by default. To have a model write the introductions and answers:
+
+```bash
+pip install -e ".[llm]"
+HATS_MODEL=anthropic:claude-haiku-5-5 ANTHROPIC_API_KEY=... too-many-hats-web
+```
+
+If the model fails, times out or returns nothing, the template line is used and a warning is logged, so a
+demo never stalls. The finale is never written by the model. `too-many-hats-robot` and the dashboard tile
+read `HATS_MODEL` the same way.
+
+## HTTP API
+
+A session id is any 1-64 characters from `A-Z a-z 0-9 _ -`. Sessions are created on first use.
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `GET /healthz` | | `{"status": "ok"}` |
+| `GET /api/hats` | | the wardrobe, `threshold`, `postures`, `default_session` |
+| `GET /api/sessions/{sid}` | | the session's status |
+| `POST /api/sessions/{sid}/events` | `{"kind": "hat_placed" \| "hat_removed" \| "question" \| "reset", "value": "..."}` (a reset answers with one `move` to `upright`) | a result: `event_id`, `actions` as `[{"kind", "value"}]`, `message`, `status`. `422` for an unknown hat, an empty or over-500-character question, or a bad session id |
+| `WS /api/sessions/{sid}/ws` | | first a `{"type": "status"}` frame, then a `{"type": "result"}` frame for every event on that session, whoever sent it |
+
+```bash
+curl -s -X POST localhost:8765/api/sessions/demo/events \
+  -H "content-type: application/json" -d '{"kind":"hat_placed","value":"crown"}'
+```
+
+With http://127.0.0.1:8765/?session=demo open, the browser plays it.
 
 ## Add a hat
 
-Add one entry to `hats.json`:
+Add one entry to `too_many_hats/hats.json`:
 
 ```json
 "hardhat": {"persona": "Facilities Manager", "capabilities": ["Building maintenance", "Safety compliance"]}
 ```
 
-That's it. The name must be a single lowercase word and not a simulator command
-(`remove`, `status`, `reset`, `quit`, `ask`); `pytest` checks this for you.
-The finale still fires at `HATS_THRESHOLD` (default 3), however many hats exist.
+That's it: the browser draws a generic hat with the name on it, and `too-many-hats-tags write hardhat`
+prepares its tag. The name must be a single lowercase word and not a simulator command (`remove`,
+`status`, `reset`, `quit`, `ask`); the app refuses to start otherwise and says which hat is wrong. The
+finale still fires at `HATS_THRESHOLD`, however many hats exist.
 
 ## How it works
 
-An input adapter emits `InputEvent`s (`{"kind": ..., "value": ...}`). `Controller.dispatch`
-in `main.py` routes each one: hat and question events go to the graph through
-`step(graph, thread_id, tag=..., question=...)`, `status` reads the checkpoint, and
-`reset` starts a new thread.
+Every input, whatever its source, becomes an `InputEvent` (`{"kind": ..., "value": ...}`) and goes to
+`SessionHub.dispatch(session_id, event)`. The hub runs it through the controller and the graph, then
+sends the result to every listener (browsers, over WebSocket) and plays it on the output attached to
+that session (the robot), one event at a time per session.
 
 | Event | Path through the graph |
 |---|---|
-| New hat tag | load_persona → update_workload → evaluate_fatigue → generate_response → (deliver_finale) |
-| Same tag again, or unknown tag | straight to END; state untouched |
-| Hat removed (no tag, no question) | remove_hat |
+| New hat | load_persona → update_workload → evaluate_fatigue → generate_response → (deliver_finale) |
+| Same hat again, or unknown hat | straight to END; state untouched |
+| Hat removed | remove_hat |
 | Question | answer_question; no fatigue |
 
 The graph returns `actions`, an ordered list such as
 `[("move", "droop"), ("say", "..."), ("move", "lower_head"), ("pause", 3), ("say", "Now I know what Todd feels like.")]`.
-An output adapter plays them. The terminal one is `play()` in `main.py`.
+The browser times its own playback; the robot's output adapter blocks until each action is done.
 
-Session memory lives in an `InMemorySaver` checkpoint keyed by `thread_id`.
-A new thread ID is a reset. Memory does not survive a process restart.
+## Development
 
-## Hardware phase
+```bash
+ruff check . && ruff format --check . && mypy && pytest
+```
 
-Two things to write once the NFC and robot APIs are verified:
-
-1. An input adapter that turns reader events into `hat_placed` and `hat_removed` `InputEvent`s for `Controller.dispatch`.
-2. A replacement for `play()` that maps `say`, `move` and `pause` to Reachy's speech and motion calls.
-
-The controller and graph do not change.
+CI runs the same four commands on Ubuntu and Windows, Python 3.11 and 3.13, without the `robot` extra.
+See `AGENTS.md` for the rules that keep the three modes working.

@@ -1,0 +1,86 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+
+[project]
+name = "too_many_hats"
+version = "0.1.0"
+description = "Too Many Hats: Reachy Mini wears three hats, accumulates three jobs, and learns what Todd feels like"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=1.3,<2",
+    "langgraph-checkpoint-sqlite>=3.2,<4",
+    "fastapi>=0.168,<1",
+    "uvicorn[standard]>=0.58,<1",
+]
+keywords = ["reachy-mini-app"]
+
+[project.optional-dependencies]
+llm = ["langchain", "langchain-anthropic"]
+dev = ["pytest>=9,<10", "pytest-cov", "httpx>=0.29,<1", "ruff", "mypy"]
+robot = ["reachy-mini>=1.16,<1.17", "pyttsx3>=2.99,<3", "httpx>=0.29,<1"]
+sim = ["reachy-mini[mujoco]>=1.16,<1.17"]
+
+[project.scripts]
+too-many-hats = "too_many_hats.cli:main"
+too-many-hats-web = "too_many_hats.web.app:main"
+too-many-hats-robot = "too_many_hats.main:main"
+too-many-hats-tags = "too_many_hats.robot.tags:main"
+
+[project.entry-points."reachy_mini_apps"]
+too_many_hats = "too_many_hats.main:TooManyHats"
+
+[tool.setuptools]
+package-dir = { "" = "." }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["too_many_hats*"]
+
+[tool.setuptools.package-data]
+too_many_hats = ["**/*"] # Also include all non-.py files (hats.json, static/)
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "--cov=too_many_hats --cov-report=term-missing --cov-fail-under=90"
+markers = [
+    "sim: needs a running Reachy Mini simulator daemon",
+    "tts: needs a working local speech engine",
+]
+
+[tool.coverage.run]
+omit = ["too_many_hats/main.py"] # needs the Reachy Mini SDK, which CI does not install
+
+[tool.ruff]
+line-length = 119
+exclude = [".venv", ".claude", "dist", "build", "**/__pycache__", "*.egg-info", ".mypy_cache", ".pytest_cache"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "C4", "D"]
+ignore = ["E501", "D100", "D203", "D213", "D301"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.ruff.lint.isort]
+length-sort = true
+lines-after-imports = 2
+no-lines-before = ["standard-library", "local-folder"]
+known-first-party = ["too_many_hats"]
+split-on-trailing-comma = true
+combine-as-imports = true
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.11"
+files = ["too_many_hats"]
+ignore_missing_imports = true
+strict = true
+show_error_codes = true
+warn_unused_ignores = true

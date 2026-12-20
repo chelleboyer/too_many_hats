@@ -1,13 +1,16 @@
 """Keyboard input adapter: turns typed keywords into normalized input events.
 
-Standard library only. The NFC adapter will emit the same InputEvent shape,
+Standard library only. The NFC adapter emits the same InputEvent shape,
 so the controller and graph never know where a hat came from.
 """
 
-from typing import Callable, Collection, Literal, TypedDict
+from typing import Literal, TypedDict
+from collections.abc import Callable, Collection
 
 
 class InputEvent(TypedDict):
+    """One normalized input, whatever device produced it."""
+
     kind: Literal["hat_placed", "hat_removed", "question", "status", "reset", "quit", "invalid"]
     value: str
 
@@ -20,14 +23,19 @@ def parse_keyword(raw: str, hats: Collection[str]) -> InputEvent:
         return {"kind": "hat_placed", "value": keyword}
     if keyword == "remove":
         return {"kind": "hat_removed", "value": ""}
-    if keyword in {"status", "reset", "quit"}:
-        return {"kind": keyword, "value": ""}
+    if keyword == "status":
+        return {"kind": "status", "value": ""}
+    if keyword == "reset":
+        return {"kind": "reset", "value": ""}
+    if keyword == "quit":
+        return {"kind": "quit", "value": ""}
     if keyword.startswith("ask ") and raw[4:].strip():
         return {"kind": "question", "value": raw[4:].strip()}
     return {"kind": "invalid", "value": raw}
 
 
 def run_simulator(dispatch: Callable[[InputEvent], str | None], hats: Collection[str]) -> None:
+    """Read commands from the keyboard and dispatch them until `quit` or end of input."""
     print(f"{' | '.join(hats)} | remove | status | reset | quit")
     print("Use ask <question> to talk to the active persona.")
     while True:

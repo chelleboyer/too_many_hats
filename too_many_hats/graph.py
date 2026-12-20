@@ -3,17 +3,23 @@
 Each turn is one event: a hat tag was read, the hat was removed, or someone
 asked a question. The graph updates session memory and writes `actions`, an
 ordered list of ("say" | "move" | "pause", value) for an output adapter to play.
+The graph never does I/O itself.
 """
 
-import json
-from pathlib import Path
-from typing import TypedDict
+import logging
+from typing import Any, TypedDict
 
+from langgraph.graph import END, START, StateGraph
 from langchain_core.prompts import ChatPromptTemplate
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import END, START, StateGraph
+from langchain_core.output_parsers import StrOutputParser
 
-HATS = json.loads((Path(__file__).parent / "hats.json").read_text())
+from too_many_hats.hats import Hats, load_hats
+
+
+log = logging.getLogger(__name__)
+
+HATS = load_hats()
 FINALE = "Now I know what Todd feels like."
 
 INTRO_PROMPT = ChatPromptTemplate.from_template(
@@ -34,6 +40,8 @@ QUESTION_PROMPT = ChatPromptTemplate.from_template(
 
 
 class HatState(TypedDict, total=False):
+    """Everything a session remembers, plus one turn's input and output."""
+
     # This turn's input
     tag: str  # hat tag just read; "" means the hat was removed
     question: str
@@ -47,7 +55,7 @@ class HatState(TypedDict, total=False):
     fatigue_level: int
     finale_delivered: bool
     # This turn's output
-    actions: list
+    actions: list[Any]
 
 
 def _phrase(items: list[str]) -> str:
@@ -55,8 +63,18 @@ def _phrase(items: list[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
-def build_graph(threshold: int = 3, model=None, hats: dict = HATS):
+def build_graph(threshold: int = 3, model: Any = None, hats: Hats = HATS, checkpointer: Any = None) -> Any:
     """Compile the graph. `model` is any LangChain chat model; None uses templates."""
+
+    def generate(prompt: ChatPromptTemplate, values: dict[str, Any], fallback: str) -> str:
+        if model is None:
+            return fallback
+        try:
+            text = str((prompt | model | StrOutputParser()).invoke(values)).strip()
+        except Exception:
+            log.warning("Model call failed; using template", exc_info=True)
+            return fallback
+        return text or fallback
 
     def route_event(state: HatState) -> str:
         if state.get("question"):
@@ -68,7 +86,7 @@ def build_graph(threshold: int = 3, model=None, hats: dict = HATS):
             return END  # unknown tag or repeated read: state untouched
         return "load_persona"
 
-    def load_persona(state: HatState) -> dict:
+    def load_persona(state: HatState) -> dict[str, Any]:
         hat = hats[state["tag"]]
         return {
             "active_hat": state["tag"],
@@ -76,7 +94,7 @@ def build_graph(threshold: int = 3, model=None, hats: dict = HATS):
             "capabilities": hat["capabilities"],
         }
 
-    def update_workload(state: HatState) -> dict:
+    def update_workload(state: HatState) -> dict[str, Any]:
         held = state.get("responsibilities", [])
         new = [c for c in state["capabilities"] if c not in held]
         return {
@@ -85,51 +103,54 @@ def build_graph(threshold: int = 3, model=None, hats: dict = HATS):
             "switch_count": state.get("switch_count", 0) + 1,
         }
 
-    def evaluate_fatigue(state: HatState) -> dict:
+    def evaluate_fatigue(state: HatState) -> dict[str, Any]:
         fatigue = state["switch_count"]
         posture = "upright" if fatigue == 1 else "droop" if fatigue >= threshold else "head_tilt"
         return {"fatigue_level": fatigue, "actions": [("move", posture)]}
 
-    def generate_response(state: HatState) -> dict:
-        if model:
-            text = (INTRO_PROMPT | model).invoke({**state, "threshold": threshold}).content
-        else:
-            text = f"I'm the {state['active_persona']}. I handle {_phrase(state['capabilities'])}."
-            other = [r for r in state["responsibilities"] if r not in state["capabilities"]]
-            if other and state["fatigue_level"] >= threshold:
-                text += f" That's on top of {_phrase(other)}. Is there headcount for this?"
-            elif other:
-                text += f" Apparently, I'm still responsible for {_phrase(other)}."
-            elif state["fatigue_level"] > 1:
-                text += " Again."
+    def generate_response(state: HatState) -> dict[str, Any]:
+        template = f"I'm the {state['active_persona']}. I handle {_phrase(state['capabilities'])}."
+        other = [r for r in state["responsibilities"] if r not in state["capabilities"]]
+        if other and state["fatigue_level"] >= threshold:
+            template += f" That's on top of {_phrase(other)}. Is there headcount for this?"
+        elif other:
+            template += f" Apparently, I'm still responsible for {_phrase(other)}."
+        elif state["fatigue_level"] > 1:
+            template += " Again."
+        text = generate(INTRO_PROMPT, {**state, "threshold": threshold}, template)
         return {"actions": state["actions"] + [("say", text)]}
 
     def route_finale(state: HatState) -> str:
         due = state["fatigue_level"] >= threshold and not state.get("finale_delivered")
         return "deliver_finale" if due else END
 
-    def deliver_finale(state: HatState) -> dict:
+    def deliver_finale(state: HatState) -> dict[str, Any]:
         finale = [("move", "lower_head"), ("pause", 3), ("say", FINALE)]
         return {"actions": state["actions"] + finale, "finale_delivered": True}
 
-    def answer_question(state: HatState) -> dict:
+    def answer_question(state: HatState) -> dict[str, Any]:
         if not state.get("active_hat"):
             text = "I'm not wearing a hat. Give me a job first."
-        elif model:
-            text = (QUESTION_PROMPT | model).invoke(state).content
         else:
-            text = (
-                f"Speaking strictly as the {state['active_persona']}: "
-                f"my remit is {_phrase(state['capabilities'])}."
+            template = (
+                f"Speaking strictly as the {state['active_persona']}: my remit is {_phrase(state['capabilities'])}."
             )
+            text = generate(QUESTION_PROMPT, dict(state), template)
         return {"actions": [("say", text)]}
 
-    def remove_hat(state: HatState) -> dict:
+    def remove_hat(state: HatState) -> dict[str, Any]:
         return {"active_hat": "", "active_persona": "", "capabilities": []}
 
-    graph = StateGraph(HatState)
-    for node in (load_persona, update_workload, evaluate_fatigue, generate_response,
-                 deliver_finale, answer_question, remove_hat):
+    graph: Any = StateGraph(HatState)
+    for node in (
+        load_persona,
+        update_workload,
+        evaluate_fatigue,
+        generate_response,
+        deliver_finale,
+        answer_question,
+        remove_hat,
+    ):
         graph.add_node(node.__name__, node)
 
     graph.add_conditional_edges(START, route_event)
@@ -137,15 +158,16 @@ def build_graph(threshold: int = 3, model=None, hats: dict = HATS):
     graph.add_edge("update_workload", "evaluate_fatigue")
     graph.add_edge("evaluate_fatigue", "generate_response")
     graph.add_conditional_edges("generate_response", route_finale)
-    for node in ("deliver_finale", "answer_question", "remove_hat"):
-        graph.add_edge(node, END)
+    for name in ("deliver_finale", "answer_question", "remove_hat"):
+        graph.add_edge(name, END)
 
-    return graph.compile(checkpointer=InMemorySaver())
+    return graph.compile(checkpointer=checkpointer or InMemorySaver())
 
 
-def step(graph, thread_id: str, tag: str = "", question: str = "") -> HatState:
+def step(graph: Any, thread_id: str, tag: str = "", question: str = "") -> HatState:
     """Run one event through a session. No tag and no question means hat removed."""
-    return graph.invoke(
+    state: HatState = graph.invoke(
         {"tag": tag, "question": question, "actions": []},
         {"configurable": {"thread_id": thread_id}},
     )
+    return state

@@ -3,11 +3,11 @@
 from itertools import permutations
 
 import pytest
+from wardrobe import TEST_HATS
 
-from graph import FINALE, build_graph
-from keyword_simulator import parse_keyword
-from main import Controller
-from test_graph import TEST_HATS
+from too_many_hats.graph import FINALE, build_graph
+from too_many_hats.controller import Controller
+from too_many_hats.keyword_simulator import parse_keyword
 
 
 class Session:
@@ -28,21 +28,24 @@ class Session:
         return self.controller.graph.get_state(config).values.get("fatigue_level", 0)
 
 
-@pytest.mark.parametrize("raw, kind, value", [
-    ("crown", "hat_placed", "crown"),
-    ("  PiRaTe \n", "hat_placed", "pirate"),
-    ("remove", "hat_removed", ""),
-    ("STATUS", "status", ""),
-    ("reset", "reset", ""),
-    ("quit", "quit", ""),
-    ("ask What are your priorities?", "question", "What are your priorities?"),
-    ("ASK   keep My Case", "question", "keep My Case"),
-    ("ask", "invalid", "ask"),
-    ("ask   ", "invalid", "ask"),
-    ("crown please", "invalid", "crown please"),
-    ("sombrero", "invalid", "sombrero"),
-    ("", "invalid", ""),
-])
+@pytest.mark.parametrize(
+    "raw, kind, value",
+    [
+        ("crown", "hat_placed", "crown"),
+        ("  PiRaTe \n", "hat_placed", "pirate"),
+        ("remove", "hat_removed", ""),
+        ("STATUS", "status", ""),
+        ("reset", "reset", ""),
+        ("quit", "quit", ""),
+        ("ask What are your priorities?", "question", "What are your priorities?"),
+        ("ASK   keep My Case", "question", "keep My Case"),
+        ("ask", "invalid", "ask"),
+        ("ask   ", "invalid", "ask"),
+        ("crown please", "invalid", "crown please"),
+        ("sombrero", "invalid", "sombrero"),
+        ("", "invalid", ""),
+    ],
+)
 def test_parse_keyword(raw, kind, value):
     assert parse_keyword(raw, TEST_HATS) == {"kind": kind, "value": value}
 
@@ -122,3 +125,28 @@ def test_nfc_style_events_match_typed_keywords():
         tapped.controller.dispatch({"kind": "hat_placed", "value": hat})
     assert typed.played == tapped.played
     assert typed.type("status") == tapped.type("status")
+
+
+def test_controller_uses_the_thread_it_is_given():
+    assert Controller(build_graph(hats=TEST_HATS), thread="fixed").thread == "fixed"
+
+
+def test_snapshot_of_a_fresh_session_has_empty_defaults():
+    assert Session().controller.snapshot() == {
+        "active_hat": "",
+        "active_persona": "",
+        "responsibilities": [],
+        "hat_history": [],
+        "switch_count": 0,
+        "fatigue_level": 0,
+        "finale_delivered": False,
+    }
+
+
+def test_snapshot_after_a_hat():
+    session = Session()
+    session.type("crown")
+    snapshot = session.controller.snapshot()
+    assert snapshot["active_hat"] == "crown"
+    assert snapshot["fatigue_level"] == 1
+    assert snapshot["responsibilities"] == TEST_HATS["crown"]["capabilities"]
