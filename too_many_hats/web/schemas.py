@@ -11,7 +11,7 @@ MAX_QUESTION_LENGTH = 500
 class EventIn(BaseModel):
     """An event sent by a browser or any other HTTP client."""
 
-    kind: Literal["hat_placed", "hat_removed", "question", "reset"]
+    kind: Literal["hat_placed", "hat_removed", "question", "reset", "mode_selected"]
     value: str = Field("", max_length=MAX_QUESTION_LENGTH)
 
 
@@ -25,6 +25,7 @@ class ActionOut(BaseModel):
 class StatusOut(BaseModel):
     """A session's memory."""
 
+    mode: str
     active_hat: str
     active_persona: str
     responsibilities: list[str]
@@ -47,16 +48,26 @@ class ResultOut(BaseModel):
 
 
 class HatOut(BaseModel):
-    """One hat from the wardrobe."""
+    """One hat from a mode's wardrobe."""
 
     persona: str
-    capabilities: list[str]
+    capabilities: list[str] = []
+    greeting: str = ""
+
+
+class ModeOut(BaseModel):
+    """One demo mode and its hats."""
+
+    title: str
+    rules: str
+    hats: dict[str, HatOut]
 
 
 class HatsOut(BaseModel):
     """Everything the UI needs to draw itself."""
 
-    hats: dict[str, HatOut]
+    modes: dict[str, ModeOut]
+    default_mode: str
     threshold: int
     postures: list[str]
     default_session: str | None

@@ -7,7 +7,7 @@ import threading
 
 import pytest
 import uvicorn
-from wardrobe import TEST_HATS
+from wardrobe import TEST_HATS, TEST_MODES
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -19,6 +19,7 @@ from too_many_hats.adapters import POSTURES
 
 
 EMPTY = {
+    "mode": "story",
     "active_hat": "",
     "active_persona": "",
     "responsibilities": [],
@@ -31,7 +32,7 @@ EMPTY = {
 
 
 def memory_app(**overrides):
-    return create_app(Settings(db_path=":memory:", **overrides), hats=TEST_HATS)
+    return create_app(Settings(db_path=":memory:", **overrides), modes=TEST_MODES)
 
 
 @pytest.fixture
@@ -49,8 +50,21 @@ def test_healthz(client):
 
 
 def test_hats_lists_the_wardrobe(client):
-    assert client.get("/api/hats").json() == {
-        "hats": TEST_HATS,
+    body = client.get("/api/hats").json()
+    assert list(body["modes"]) == ["story", "personas"]
+    assert body["modes"]["story"] == {
+        "title": "Too Many Hats",
+        "rules": "story",
+        "hats": {name: {**hat, "greeting": ""} for name, hat in TEST_HATS.items()},
+    }
+    assert body["modes"]["personas"]["hats"]["santa"] == {
+        "persona": "Santa",
+        "capabilities": [],
+        "greeting": "Ho, ho, ho!",
+    }
+    del body["modes"]
+    assert body == {
+        "default_mode": "story",
         "threshold": 3,
         "postures": list(POSTURES),
         "default_session": None,
@@ -197,10 +211,10 @@ def test_rehearsal_keyboard_drives_the_robot_session(monkeypatch, capsys):
 
 def test_state_is_shared_by_two_apps_on_one_database_file(tmp_path):
     settings = Settings(db_path=str(tmp_path / "hats.sqlite3"))
-    with TestClient(create_app(settings, hats=TEST_HATS)) as first:
+    with TestClient(create_app(settings, modes=TEST_MODES)) as first:
         post(first, "a", "hat_placed", "crown")
         post(first, "a", "hat_placed", "pirate")
-    with TestClient(create_app(settings, hats=TEST_HATS)) as second:
+    with TestClient(create_app(settings, modes=TEST_MODES)) as second:
         assert second.get("/api/sessions/a").json()["fatigue_level"] == 2
         assert post(second, "a", "hat_placed", "chef").json()["actions"][-1]["value"] == FINALE
 

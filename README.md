@@ -25,12 +25,25 @@ One codebase runs three ways:
 
 There is also a terminal version, `too-many-hats`, where you type the hat names.
 
+## Demo modes
+
+The app holds more than one demo. Pick one from the **Demo** list in the browser; choosing a mode clears
+the session and stands the robot up, and every browser on that session follows.
+
+| Mode | Title | Hats | What happens |
+|---|---|---|---|
+| `story` | Too Many Hats | crown, pirate, chef | each hat adds a job; the third ends with the finale |
+| `personas` | Virtual Hats | cowboy, graduation, hardhat, santa, cap | each hat is a character with its own gesture and greeting; nothing piles up and the persona stays until another hat is shown |
+
+`HATS_MODE` sets the mode new sessions start in (the first one in `hats.json` otherwise). Reset keeps the
+mode. In the terminal, type `mode personas`.
+
 ## Layout
 
 ```text
 pyproject.toml
 too_many_hats/
-  hats.json             # the wardrobe: the only place hats are defined
+  hats.json             # the modes and their hats: the only place either is defined
   hats.py               # loads and validates hats.json
   config.py             # HATS_* settings, optional chat model, logging
   graph.py              # state, nodes, routing, checkpointing (LangGraph); no I/O
@@ -83,7 +96,7 @@ do not trust.
 ## Run in the terminal
 
 ```bash
-too-many-hats     # crown | pirate | chef | remove | status | reset | quit | ask <question>
+too-many-hats     # <hat> | remove | status | reset | quit | ask <question> | mode <name>
 ```
 
 One in-memory session; nothing is saved.
@@ -169,6 +182,8 @@ environment (editable, so edits apply on the next start):
   `HATS_SPEECH=off` makes the robot move without speaking. On Linux `pyttsx3` needs `espeak` installed.
 - Taking a hat off is silent: the robot does not react, but the browser shows the bare head.
 - Reset stands the robot back up. A hat still on the reader then counts as the first hat of the new story.
+  Choosing a mode does the same.
+- NFC tags work in every mode; a hat that belongs to another mode is ignored.
 - A hat counts as removed after `HATS_NFC_ABSENT_POLLS` empty readings in a row, so a nudged hat is not
   treated as taken off. An unknown tag never removes the current hat.
 - The app's page is served on port 8765 on all interfaces, behind the SDK's local-network guard.
@@ -177,10 +192,17 @@ environment (editable, so edits apply on the next start):
 
 All optional, all environment variables. A bad value stops the program at startup with a one-line message.
 
+Instead of setting them in a terminal you can keep them, and your API keys, in a `.env` file: copy
+`.env.example` to `.env` in the project folder and fill it in. `.env` is ignored by git. The file is looked
+for in the folder you start the program from and then in the project folder, so the dashboard tile finds
+it too. A variable already set in the terminal wins over the file.
+
 | Variable | Default | Meaning |
 |---|---|---|
+| `HATS_ENV_FILE` | `.env` | another file to read settings from; `off` reads none |
 | `HATS_THRESHOLD` | `3` | hat activations before the finale (1 or more) |
-| `HATS_MODEL` | unset | a LangChain model id such as `anthropic:claude-haiku-5-5`; unset uses the built-in templates |
+| `HATS_MODE` | first mode in `hats.json` | the demo mode new sessions start in |
+| `HATS_MODEL` | unset | a LangChain model id such as `openai:gpt-6-luna`; unset uses the built-in templates |
 | `HATS_MODEL_TIMEOUT` | `10` | seconds to wait for the model before using the template |
 | `HATS_DB` | `hats.sqlite3` (`:memory:` in the robot app) | SQLite file for session memory; `:memory:` keeps nothing |
 | `HATS_HOST` | `127.0.0.1` | address the web server listens on (ignored by the robot app) |
@@ -200,8 +222,13 @@ Templates write the speech by default. To have a model write the introductions a
 
 ```bash
 pip install -e ".[llm]"
-HATS_MODEL=anthropic:claude-haiku-5-5 ANTHROPIC_API_KEY=... too-many-hats-web
+HATS_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... too-many-hats-web
 ```
+
+Or put both lines in `.env` and just run `too-many-hats-web`.
+
+Another provider works the same way once its LangChain package is installed: the part of `HATS_MODEL`
+before the colon names the provider.
 
 If the model fails, times out or returns nothing, the template line is used and a warning is logged, so a
 demo never stalls. The finale is never written by the model. `too-many-hats-robot` and the dashboard tile
@@ -214,9 +241,9 @@ A session id is any 1-64 characters from `A-Z a-z 0-9 _ -`. Sessions are created
 | Method and path | Body | Answer |
 |---|---|---|
 | `GET /healthz` | | `{"status": "ok"}` |
-| `GET /api/hats` | | the wardrobe, `threshold`, `postures`, `default_session` |
-| `GET /api/sessions/{sid}` | | the session's status |
-| `POST /api/sessions/{sid}/events` | `{"kind": "hat_placed" \| "hat_removed" \| "question" \| "reset", "value": "..."}` (a reset answers with one `move` to `upright`) | a result: `event_id`, `actions` as `[{"kind", "value"}]`, `message`, `status`. `422` for an unknown hat, an empty or over-500-character question, or a bad session id |
+| `GET /api/hats` | | `modes` (each with `title`, `rules` and `hats`), `default_mode`, `threshold`, `postures`, `default_session` |
+| `GET /api/sessions/{sid}` | | the session's status, including its `mode` |
+| `POST /api/sessions/{sid}/events` | `{"kind": "hat_placed" \| "hat_removed" \| "question" \| "reset" \| "mode_selected", "value": "..."}` (a reset or a mode change answers with one `move` to `upright`) | a result: `event_id`, `actions` as `[{"kind", "value"}]`, `message`, `status`. `422` for an unknown mode, a hat that is not in the session's mode, an empty or over-500-character question, or a bad session id |
 | `WS /api/sessions/{sid}/ws` | | first a `{"type": "status"}` frame, then a `{"type": "result"}` frame for every event on that session, whoever sent it |
 
 ```bash
@@ -226,18 +253,27 @@ curl -s -X POST localhost:8765/api/sessions/demo/events \
 
 With http://127.0.0.1:8765/?session=demo open, the browser plays it.
 
-## Add a hat
+## Add a hat or a mode
 
-Add one entry to `too_many_hats/hats.json`:
+Add one entry to a mode's `hats` in `too_many_hats/hats.json`. In a `story` mode a hat is a job:
 
 ```json
-"hardhat": {"persona": "Facilities Manager", "capabilities": ["Building maintenance", "Safety compliance"]}
+"visor": {"persona": "Facilities Manager", "capabilities": ["Building maintenance", "Safety compliance"]}
 ```
 
-That's it: the browser draws a generic hat with the name on it, and `too-many-hats-tags write hardhat`
-prepares its tag. The name must be a single lowercase word and not a simulator command (`remove`,
-`status`, `reset`, `quit`, `ask`); the app refuses to start otherwise and says which hat is wrong. The
-finale still fires at `HATS_THRESHOLD`, however many hats exist.
+In a `persona` mode a hat is a character. `gesture` is one of the postures (`upright`, `head_tilt`, `droop`,
+`lower_head`, `nod`, `celebrate`); `style` is optional and guides a language model's answers:
+
+```json
+"wizard": {"persona": "Wizard", "greeting": "Abracadabra!", "gesture": "nod", "style": "a kindly old wizard"}
+```
+
+That's it: the browser draws a generic hat with the name on it, and `too-many-hats-tags write wizard`
+prepares its tag. A new mode is a new top-level entry with a `title`, `rules` (`story` or `persona`) and
+`hats`. Mode and hat names must be a single lowercase word and not a simulator command (`remove`, `status`,
+`reset`, `quit`, `ask`, `mode`), and a hat name may be used by one mode only; the app refuses to start
+otherwise and says which mode and hat are wrong. In a `story` mode the finale still fires at
+`HATS_THRESHOLD`, however many hats exist.
 
 ## How it works
 
@@ -248,9 +284,11 @@ that session (the robot), one event at a time per session.
 
 | Event | Path through the graph |
 |---|---|
-| New hat | load_persona → update_workload → evaluate_fatigue → generate_response → (deliver_finale) |
-| Same hat again, or unknown hat | straight to END; state untouched |
-| Hat removed | remove_hat |
+| Mode chosen | select_mode: memory cleared, one `move` to `upright` |
+| New hat, `story` mode | load_persona → update_workload → evaluate_fatigue → generate_response → (deliver_finale) |
+| New hat, `persona` mode | activate_persona: the hat's gesture, then its greeting |
+| Same hat again, unknown hat, or another mode's hat | straight to END; state untouched |
+| Hat removed | remove_hat in a `story` mode; nothing in a `persona` mode |
 | Question | answer_question; no fatigue |
 
 The graph returns `actions`, an ordered list such as

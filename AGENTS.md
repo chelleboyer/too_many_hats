@@ -1,6 +1,7 @@
 # Too Many Hats: guide for AI agents
 
-A demo in which a Reachy Mini wears hats, each hat adds a job, and fatigue builds to a finale. One
+A demo in which a Reachy Mini wears hats. It has several demo modes: in the `story` mode each hat adds a
+job and fatigue builds to a finale; in a `persona` mode each hat is a character. One
 codebase runs three ways: in a browser with a drawn robot, against the SDK's simulator, and on the real
 robot with NFC-tagged hats. Read `README.md` for the layout and how to run each mode.
 
@@ -15,11 +16,16 @@ robot with NFC-tagged hats. Read `README.md` for the layout and how to run each 
 - **Adapters are the only place terminal or hardware code lives**: `adapters.py` for the rehearsal devices,
   `robot/` for the Reachy ones. A new device is a new adapter, not a change to the graph, controller, hub
   or UI.
-- **The finale is never model-written.** `FINALE` is a constant; a model only writes intros and answers, and
-  any model failure falls back to the template line.
-- **`hats.json` is the only place hats are defined.** The UI and the NFC reader both take hat names from it.
-- **Every posture the graph emits must be in `adapters.POSTURES`**, and `robot/poses.py` must have a pose
-  for each. Tests enforce both.
+- **The finale and the greetings are never model-written.** `FINALE` is a constant and a persona hat's
+  greeting comes from `hats.json`; a model only writes story intros and answers, and any model failure
+  falls back to the template line.
+- **`hats.json` is the only place modes and hats are defined.** The UI and the NFC reader both take names
+  from it. A hat name belongs to one mode only.
+- **The mode lives in session state.** Choosing a mode is an event (`mode_selected`) like any other, so
+  browsers and the robot always agree on it. A mode's `rules` (`story` or `persona`) pick the path through
+  the graph; a new kind of demo is a new `rules` value, not a second graph.
+- **Every posture the graph emits must be in `adapters.POSTURES`**, including every `gesture` in
+  `hats.json`, and `robot/poses.py` must have keyframes for each. Tests enforce both.
 - **`too_many_hats/main.py` is the only module that imports `reachy_mini`.** Everything in `robot/` takes the
   robot as an argument and imports `httpx` and `pyttsx3` inside functions, so the web app, the tests and CI
   work without the `robot` extra.

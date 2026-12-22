@@ -20,8 +20,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from too_many_hats.hub import Result, SessionHub, Checkpointer, open_checkpointer
-from too_many_hats.hats import Hats
-from too_many_hats.graph import HATS, build_graph
+from too_many_hats.hats import Modes, all_hats
+from too_many_hats.graph import MODES, build_graph
 from too_many_hats.config import SESSION_ID_PATTERN, Settings, build_model, configure_logging
 from too_many_hats.adapters import INPUTS, OUTPUTS, POSTURES, make_player
 from too_many_hats.web.schemas import EventIn, HatsOut, ResultOut, StatusOut
@@ -57,10 +57,11 @@ async def _until_closed(websocket: WebSocket) -> None:
 class Runtime:
     """Everything one running server owns: storage, graph, hub and the open WebSockets."""
 
-    def __init__(self, settings: Settings, *, model: Any = None, hats: Hats = HATS) -> None:
+    def __init__(self, settings: Settings, *, model: Any = None, modes: Modes = MODES) -> None:
         """Remember the configuration; nothing is opened until `open()`."""
         self.settings = settings
-        self.hats = hats
+        self.modes = modes
+        self.default_mode = settings.mode or next(iter(modes))
         self._model = model
         self._checkpointer: Checkpointer | None = None
         self._hub: SessionHub | None = None
@@ -81,10 +82,11 @@ class Runtime:
             graph = build_graph(
                 threshold=self.settings.threshold,
                 model=self._model,
-                hats=self.hats,
+                modes=self.modes,
+                default_mode=self.default_mode,
                 checkpointer=self._checkpointer.saver,
             )
-            self._hub = SessionHub(graph, self.settings.threshold)
+            self._hub = SessionHub(graph, self.settings.threshold, self.default_mode)
             self._hub.subscribe(self.publish)
         return self
 
@@ -126,9 +128,9 @@ class Runtime:
             return len(self._connections.get(session_id, []))
 
 
-def build_runtime(settings: Settings, *, model: Any = None, hats: Hats = HATS) -> Runtime:
+def build_runtime(settings: Settings, *, model: Any = None, modes: Modes = MODES) -> Runtime:
     """Create and open a runtime."""
-    return Runtime(settings, model=model, hats=hats).open()
+    return Runtime(settings, model=model, modes=modes).open()
 
 
 def make_router(runtime: Runtime, *, default_session: str | None = None) -> APIRouter:
@@ -143,7 +145,11 @@ def make_router(runtime: Runtime, *, default_session: str | None = None) -> APIR
     @router.get("/api/hats", response_model=HatsOut)
     def hats() -> dict[str, Any]:
         return {
-            "hats": runtime.hats,
+            "modes": {
+                name: {"title": mode.title, "rules": mode.rules, "hats": mode.hats}
+                for name, mode in runtime.modes.items()
+            },
+            "default_mode": runtime.default_mode,
             "threshold": runtime.settings.threshold,
             "postures": list(POSTURES),
             "default_session": default_session,
@@ -158,8 +164,13 @@ def make_router(runtime: Runtime, *, default_session: str | None = None) -> APIR
         value = ""
         if event.kind == "hat_placed":
             value = event.value
-            if value not in runtime.hats:
+            # Only the hats of the session's own mode: the page offers no others.
+            if value not in runtime.modes[runtime.hub.status(sid)["mode"]].hats:
                 raise HTTPException(422, f"Unknown hat: {value[:80]}")
+        elif event.kind == "mode_selected":
+            value = event.value
+            if value not in runtime.modes:
+                raise HTTPException(422, f"Unknown mode: {value[:80]}")
         elif event.kind == "question":
             value = event.value.strip()
             if not value:
@@ -197,10 +208,10 @@ def make_router(runtime: Runtime, *, default_session: str | None = None) -> APIR
     return router
 
 
-def create_app(settings: Settings | None = None, *, model: Any = None, hats: Hats = HATS) -> FastAPI:
+def create_app(settings: Settings | None = None, *, model: Any = None, modes: Modes = MODES) -> FastAPI:
     """Build the standalone web app. Reads no environment: `main()` does that."""
     settings = settings or Settings()
-    runtime = Runtime(settings, model=model, hats=hats)
+    runtime = Runtime(settings, model=model, modes=modes)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -213,7 +224,10 @@ def create_app(settings: Settings | None = None, *, model: Any = None, hats: Hat
         if source is not None:
             # Rehearsal: a device attached to the server drives the robot session, as the NFC reader will.
             thread = threading.Thread(
-                target=source(hats).run, args=(runtime.hub.dispatcher(session),), name="hats-input", daemon=True
+                target=source(all_hats(modes)).run,
+                args=(runtime.hub.dispatcher(session),),
+                name="hats-input",
+                daemon=True,
             )
             thread.start()
         try:

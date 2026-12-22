@@ -26,7 +26,7 @@ def test_every_override():
     settings = Settings.from_env(
         {
             "HATS_THRESHOLD": "5",
-            "HATS_MODEL": "anthropic:some-model",
+            "HATS_MODEL": "openai:some-model",
             "HATS_MODEL_TIMEOUT": "2.5",
             "HATS_DB": ":memory:",
             "HATS_HOST": "0.0.0.0",
@@ -43,7 +43,7 @@ def test_every_override():
     )
     assert settings == Settings(
         threshold=5,
-        model="anthropic:some-model",
+        model="openai:some-model",
         model_timeout=2.5,
         db_path=":memory:",
         host="0.0.0.0",
@@ -98,7 +98,7 @@ def test_robot_defaults_keep_memory_in_process():
 def test_model_without_langchain_explains_the_fix(monkeypatch):
     monkeypatch.setitem(sys.modules, "langchain.chat_models", None)
     with pytest.raises(RuntimeError, match=r"too-many-hats\[llm\]"):
-        build_model(Settings(model="anthropic:some-model"))
+        build_model(Settings(model="openai:some-model"))
 
 
 def test_model_is_built_with_timeout_and_one_retry(monkeypatch):
@@ -107,8 +107,8 @@ def test_model_is_built_with_timeout_and_one_retry(monkeypatch):
     fake.init_chat_model = lambda name, **kwargs: calls.append((name, kwargs)) or "the model"
     monkeypatch.setitem(sys.modules, "langchain", types.ModuleType("langchain"))
     monkeypatch.setitem(sys.modules, "langchain.chat_models", fake)
-    assert build_model(Settings(model="anthropic:some-model", model_timeout=4.0)) == "the model"
-    assert calls == [("anthropic:some-model", {"timeout": 4.0, "max_retries": 1})]
+    assert build_model(Settings(model="openai:some-model", model_timeout=4.0)) == "the model"
+    assert calls == [("openai:some-model", {"timeout": 4.0, "max_retries": 1})]
 
 
 def test_configure_logging_sets_the_level(monkeypatch):

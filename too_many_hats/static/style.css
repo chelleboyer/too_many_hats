@@ -120,6 +120,28 @@ body {
 .posture-lower_head .antenna-right { transform: rotate(104deg); }
 .posture-lower_head .lid { transform: scaleY(1); }
 
+/* Gestures: they play once and the page then returns the robot to upright. */
+.posture-nod .head { animation: nod 1s ease-in-out; }
+.posture-celebrate .head { animation: cheer-head 0.85s ease-in-out 4; }
+.posture-celebrate .antenna-left { animation: cheer-left 0.85s ease-in-out 4; }
+.posture-celebrate .antenna-right { animation: cheer-right 0.85s ease-in-out 4; }
+
+@keyframes nod {
+  40% { transform: translateY(12px) rotate(0deg); }
+}
+@keyframes cheer-head {
+  25% { transform: translateY(-4px) rotate(11deg); }
+  75% { transform: translateY(-4px) rotate(-11deg); }
+}
+@keyframes cheer-left {
+  25% { transform: rotate(40deg); }
+  75% { transform: rotate(-40deg); }
+}
+@keyframes cheer-right {
+  25% { transform: rotate(40deg); }
+  75% { transform: rotate(-40deg); }
+}
+
 .hat { display: none; }
 .hat.worn { display: inline; }
 .hat-gold { fill: #e8b93a; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
@@ -130,7 +152,7 @@ body {
 .hat-bone-line { stroke: #f4f1ea; stroke-width: 4; stroke-linecap: round; }
 .hat-white { fill: #ffffff; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
 .hat-plain { fill: #6d86a8; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
-.hat-label { fill: #ffffff; font: 600 15px system-ui, sans-serif; }
+.hat-label { fill: #ffffff; font: 600 12px system-ui, sans-serif; }
 
 .hat-buttons, .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
@@ -151,7 +173,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #e8b93a; outline-
 
 .ask { display: flex; gap: 8px; width: 100%; max-width: 520px; }
 .ask input { flex: 1; min-width: 0; font: inherit; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); }
-.speak { font-size: 0.85rem; color: var(--muted); }
+.speak, .mode { font-size: 0.85rem; color: var(--muted); }
+.mode select { font: inherit; margin-left: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); }
+[hidden] { display: none !important; }
 
 .panel h2 { margin: 18px 0 6px; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .panel h2:first-child { margin-top: 0; }
@@ -169,5 +193,5 @@ button:focus-visible, input:focus-visible { outline: 3px solid #e8b93a; outline-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .head, .antenna, .lid, .meter-fill { transition: none; }
+  .head, .antenna, .lid, .meter-fill { transition: none; animation: none !important; }
 }

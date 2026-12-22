@@ -5,7 +5,8 @@ Environment variables are described in the README. The terminal app does not ope
 
 import sys
 
-from too_many_hats.graph import HATS, build_graph
+from too_many_hats.hats import all_hats
+from too_many_hats.graph import MODES, build_graph
 from too_many_hats.config import Settings, build_model, configure_logging
 from too_many_hats.adapters import KeyboardInput
 from too_many_hats.controller import Controller
@@ -20,5 +21,5 @@ def main() -> None:
         print(exc, file=sys.stderr)
         sys.exit(2)
     configure_logging(settings.log_level)
-    graph = build_graph(threshold=settings.threshold, model=model)
-    KeyboardInput(HATS).run(Controller(graph).dispatch)
+    graph = build_graph(threshold=settings.threshold, model=model, default_mode=settings.mode)
+    KeyboardInput(all_hats(MODES)).run(Controller(graph).dispatch)

@@ -8,7 +8,7 @@ import logging
 from typing import Any
 from collections.abc import Callable
 
-from too_many_hats.robot.poses import POSES
+from too_many_hats.robot.poses import POSES, Pose
 from too_many_hats.robot.speech import Speaker
 
 
@@ -43,11 +43,15 @@ class ReachyOutput:
         self._sleep = sleep
 
     def move(self, posture: str) -> None:
-        """Move the head and antennas to a posture and wait for the move to finish."""
-        pose = POSES.get(posture)
-        if pose is None:
+        """Play a posture's keyframes on the head and antennas, waiting for each to finish."""
+        poses = POSES.get(posture)
+        if poses is None:
             log.warning("Unknown posture %r ignored", posture)
             return
+        for pose in poses:
+            self._goto(pose, posture)  # a keyframe skipped because the robot is busy does not stop the rest
+
+    def _goto(self, pose: Pose, posture: str) -> None:
         head = self._head_pose(pitch=pose.pitch, roll=pose.roll, degrees=True)
         for attempt in range(1, MOVE_ATTEMPTS + 1):
             try:

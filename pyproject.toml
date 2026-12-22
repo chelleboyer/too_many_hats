@@ -18,7 +18,7 @@ dependencies = [
 keywords = ["reachy-mini-app"]
 
 [project.optional-dependencies]
-llm = ["langchain", "langchain-anthropic"]
+llm = ["langchain", "langchain-openai"]
 dev = ["pytest>=9,<10", "pytest-cov", "httpx>=0.29,<1", "ruff", "mypy"]
 robot = ["reachy-mini>=1.16,<1.17", "pyttsx3>=2.99,<3", "httpx>=0.29,<1"]
 sim = ["reachy-mini[mujoco]>=1.16,<1.17"]

@@ -1,9 +1,12 @@
 """Too Many Hats: one agent, swappable personas, one shared session state.
 
-Each turn is one event: a hat tag was read, the hat was removed, or someone
-asked a question. The graph updates session memory and writes `actions`, an
-ordered list of ("say" | "move" | "pause", value) for an output adapter to play.
-The graph never does I/O itself.
+Each turn is one event: a hat tag was read, the hat was removed, someone asked a
+question, or a demo mode was chosen. The graph updates session memory and writes
+`actions`, an ordered list of ("say" | "move" | "pause", value) for an output
+adapter to play. The graph never does I/O itself.
+
+A session is always in one mode. A `story` mode piles jobs up to the finale; a
+`persona` mode makes each hat a character with a fixed greeting and gesture.
 """
 
 import logging
@@ -14,12 +17,12 @@ from langchain_core.prompts import ChatPromptTemplate
 from langgraph.checkpoint.memory import InMemorySaver
 from langchain_core.output_parsers import StrOutputParser
 
-from too_many_hats.hats import Hats, load_hats
+from too_many_hats.hats import Mode, Modes, load_modes
 
 
 log = logging.getLogger(__name__)
 
-HATS = load_hats()
+MODES = load_modes()
 FINALE = "Now I know what Todd feels like."
 
 INTRO_PROMPT = ChatPromptTemplate.from_template(
@@ -37,6 +40,22 @@ QUESTION_PROMPT = ChatPromptTemplate.from_template(
     "Answer this question in character, in one or two sentences, without "
     "claiming to have executed actions: {question}"
 )
+PERSONA_QUESTION_PROMPT = ChatPromptTemplate.from_template(
+    "You are a small robot currently playing {active_persona}: {style}.\n"
+    "Answer this question in character, in one or two sentences, without "
+    "claiming to have executed actions: {question}"
+)
+NO_PERSONA = "I'm just myself right now. Show me a hat."
+BLANK_MEMORY: dict[str, Any] = {
+    "active_hat": "",
+    "active_persona": "",
+    "capabilities": [],
+    "responsibilities": [],
+    "hat_history": [],
+    "switch_count": 0,
+    "fatigue_level": 0,
+    "finale_delivered": False,
+}
 
 
 class HatState(TypedDict, total=False):
@@ -45,7 +64,9 @@ class HatState(TypedDict, total=False):
     # This turn's input
     tag: str  # hat tag just read; "" means the hat was removed
     question: str
+    mode_request: str  # a mode to switch to; clears the session
     # Session memory
+    mode: str  # "" until a mode is chosen, which means the default mode
     active_hat: str
     active_persona: str
     capabilities: list[str]
@@ -63,8 +84,23 @@ def _phrase(items: list[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
-def build_graph(threshold: int = 3, model: Any = None, hats: Hats = HATS, checkpointer: Any = None) -> Any:
-    """Compile the graph. `model` is any LangChain chat model; None uses templates."""
+def build_graph(
+    threshold: int = 3,
+    model: Any = None,
+    modes: Modes = MODES,
+    default_mode: str | None = None,
+    checkpointer: Any = None,
+) -> Any:
+    """Compile the graph. `model` is any LangChain chat model; None uses templates.
+
+    `default_mode` is the mode of a session that has not chosen one; None means the first mode.
+    """
+    default = default_mode or next(iter(modes))
+    if default not in modes:
+        raise ValueError(f"Unknown mode {default!r}. Choose from: {', '.join(modes)}")
+
+    def mode_of(state: HatState) -> Mode:
+        return modes.get(state.get("mode") or default) or modes[default]
 
     def generate(prompt: ChatPromptTemplate, values: dict[str, Any], fallback: str) -> str:
         if model is None:
@@ -77,17 +113,36 @@ def build_graph(threshold: int = 3, model: Any = None, hats: Hats = HATS, checkp
         return text or fallback
 
     def route_event(state: HatState) -> str:
+        if state.get("mode_request"):
+            return "select_mode" if state["mode_request"] in modes else END
         if state.get("question"):
             return "answer_question"
+        mode = mode_of(state)
         tag = state.get("tag")
         if not tag:
-            return "remove_hat"
-        if tag not in hats or tag == state.get("active_hat"):
-            return END  # unknown tag or repeated read: state untouched
-        return "load_persona"
+            # A persona stays after its hat is gone, so a removal changes nothing there.
+            return "remove_hat" if mode.rules == "story" else END
+        if tag not in mode.hats or tag == state.get("active_hat"):
+            return END  # unknown tag, another mode's hat or a repeated read: state untouched
+        return "load_persona" if mode.rules == "story" else "activate_persona"
+
+    def select_mode(state: HatState) -> dict[str, Any]:
+        return {**BLANK_MEMORY, "mode": state["mode_request"], "actions": [("move", "upright")]}
+
+    def activate_persona(state: HatState) -> dict[str, Any]:
+        hat = mode_of(state).hats[state["tag"]]
+        return {
+            "active_hat": state["tag"],
+            "active_persona": hat["persona"],
+            "capabilities": [],
+            "hat_history": state.get("hat_history", []) + [state["tag"]],
+            "switch_count": state.get("switch_count", 0) + 1,
+            # The greeting comes from hats.json and is never model-written.
+            "actions": [("move", hat["gesture"]), ("say", hat["greeting"])],
+        }
 
     def load_persona(state: HatState) -> dict[str, Any]:
-        hat = hats[state["tag"]]
+        hat = mode_of(state).hats[state["tag"]]
         return {
             "active_hat": state["tag"],
             "active_persona": hat["persona"],
@@ -129,7 +184,19 @@ def build_graph(threshold: int = 3, model: Any = None, hats: Hats = HATS, checkp
         return {"actions": state["actions"] + finale, "finale_delivered": True}
 
     def answer_question(state: HatState) -> dict[str, Any]:
-        if not state.get("active_hat"):
+        mode = mode_of(state)
+        hat = mode.hats.get(state.get("active_hat") or "")
+        if mode.rules == "persona":
+            if hat is None:
+                text = NO_PERSONA
+            else:
+                values = {
+                    "active_persona": hat["persona"],
+                    "style": hat.get("style") or hat["persona"],
+                    "question": state["question"],
+                }
+                text = generate(PERSONA_QUESTION_PROMPT, values, f"As the {hat['persona']}: {hat['greeting']}")
+        elif not state.get("active_hat"):
             text = "I'm not wearing a hat. Give me a job first."
         else:
             template = (
@@ -150,6 +217,8 @@ def build_graph(threshold: int = 3, model: Any = None, hats: Hats = HATS, checkp
         deliver_finale,
         answer_question,
         remove_hat,
+        select_mode,
+        activate_persona,
     ):
         graph.add_node(node.__name__, node)
 
@@ -158,16 +227,16 @@ def build_graph(threshold: int = 3, model: Any = None, hats: Hats = HATS, checkp
     graph.add_edge("update_workload", "evaluate_fatigue")
     graph.add_edge("evaluate_fatigue", "generate_response")
     graph.add_conditional_edges("generate_response", route_finale)
-    for name in ("deliver_finale", "answer_question", "remove_hat"):
+    for name in ("deliver_finale", "answer_question", "remove_hat", "select_mode", "activate_persona"):
         graph.add_edge(name, END)
 
     return graph.compile(checkpointer=checkpointer or InMemorySaver())
 
 
-def step(graph: Any, thread_id: str, tag: str = "", question: str = "") -> HatState:
-    """Run one event through a session. No tag and no question means hat removed."""
+def step(graph: Any, thread_id: str, tag: str = "", question: str = "", mode: str = "") -> HatState:
+    """Run one event through a session. No tag, question or mode means hat removed."""
     state: HatState = graph.invoke(
-        {"tag": tag, "question": question, "actions": []},
+        {"tag": tag, "question": question, "mode_request": mode, "actions": []},
         {"configurable": {"thread_id": thread_id}},
     )
     return state

@@ -5,7 +5,7 @@ import wave
 import threading
 
 import pytest
-from wardrobe import TEST_HATS
+from wardrobe import TEST_HATS, TEST_MODES
 
 from too_many_hats.hub import SessionHub
 from too_many_hats.graph import FINALE, build_graph
@@ -64,22 +64,37 @@ def make_output(mini=None, speaker=None):
 
 def test_there_is_a_pose_for_every_posture():
     assert set(POSES) == set(POSTURES)
-    assert all(pose.duration > 0 for pose in POSES.values())
+    assert all(poses and all(pose.duration > 0 for pose in poses) for poses in POSES.values())
+
+
+def test_resting_postures_are_one_keyframe_and_gestures_end_upright():
+    assert all(len(POSES[name]) == 1 for name in ("upright", "head_tilt", "droop", "lower_head"))
+    for gesture in ("nod", "celebrate"):
+        assert len(POSES[gesture]) > 1
+        last = POSES[gesture][-1]
+        assert (last.pitch, last.roll, last.antennas) == (0, 0, POSES["upright"][0].antennas)
 
 
 @pytest.mark.parametrize("posture", POSTURES)
-def test_each_posture_is_one_goto_call(posture):
+def test_each_posture_is_one_goto_call_per_keyframe(posture):
     output, mini, slept = make_output()
     output.move(posture)
-    pose = POSES[posture]
     assert mini.moves == [
         {
             "head": {"pitch": pose.pitch, "roll": pose.roll, "degrees": True},
             "antennas": list(pose.antennas),
             "duration": pose.duration,
         }
+        for pose in POSES[posture]
     ]
     assert slept == []
+
+
+def test_a_busy_keyframe_is_skipped_and_the_gesture_goes_on(caplog):
+    output, mini, _ = make_output(FakeMini(busy=3))
+    output.move("nod")
+    assert len(mini.moves) == 3 + 1  # three tries at the first keyframe, then the second
+    assert "still busy" in caplog.text
 
 
 def test_unknown_posture_is_ignored(caplog):
@@ -149,11 +164,11 @@ def test_reachy_output_is_an_output_adapter():
 def test_the_whole_story_through_the_hub():
     speaker = FakeSpeaker()
     output, mini, slept = make_output(speaker=speaker)
-    hub = SessionHub(build_graph(hats=TEST_HATS), threshold=3)
+    hub = SessionHub(build_graph(modes=TEST_MODES), threshold=3)
     hub.attach_output("robot", make_player(output))
     for hat in TEST_HATS:
         hub.dispatch("robot", {"kind": "hat_placed", "value": hat})
-    expected = [POSES[name] for name in ("upright", "head_tilt", "droop", "lower_head")]
+    expected = [POSES[name][0] for name in ("upright", "head_tilt", "droop", "lower_head")]
     assert [move["duration"] for move in mini.moves] == [pose.duration for pose in expected]
     assert [move["antennas"] for move in mini.moves] == [list(pose.antennas) for pose in expected]
     assert speaker.spoken[-1] == FINALE

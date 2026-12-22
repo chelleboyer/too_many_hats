@@ -26,14 +26,24 @@ class Controller:
         if kind == "hat_placed":
             self.play(step(self.graph, self.thread, tag=value)["actions"])
         elif kind == "hat_removed":
-            step(self.graph, self.thread)
+            if step(self.graph, self.thread).get("active_hat"):
+                return "The persona stays until another hat is shown."
             return "Hat removed."
         elif kind == "question":
             self.play(step(self.graph, self.thread, question=value)["actions"])
         elif kind == "status":
             return self.status()
+        elif kind == "mode_selected":
+            state = step(self.graph, self.thread, mode=value)
+            if state.get("mode") != value:
+                return "Unknown mode. State unchanged."
+            self.play(state["actions"])
+            return "Mode changed."
         elif kind == "reset":
+            mode = self.snapshot()["mode"]
             self.thread = str(uuid.uuid4())
+            if mode:
+                step(self.graph, self.thread, mode=mode)  # a reset clears the story, not the choice of demo
             return "Session cleared."
         return None
 
@@ -41,6 +51,7 @@ class Controller:
         """Read session memory from the checkpoint without modifying it."""
         state = self.graph.get_state({"configurable": {"thread_id": self.thread}}).values
         return {
+            "mode": state.get("mode") or "",  # "" means the graph's default mode
             "active_hat": state.get("active_hat") or "",
             "active_persona": state.get("active_persona") or "",
             "responsibilities": list(state.get("responsibilities") or []),

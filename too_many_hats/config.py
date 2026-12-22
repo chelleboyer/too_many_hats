@@ -1,18 +1,53 @@
 """Settings read from `HATS_*` environment variables, the optional chat model, and logging setup.
 
 Everything is validated here, once, at startup. Nothing else in the package reads the environment.
+Variables may also be kept in a `.env` file, which is where API keys belong.
 """
 
 import os
 import re
 import logging
 from typing import Any
+from pathlib import Path
 from dataclasses import dataclass
 from collections.abc import Mapping
 
 
 SESSION_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 LOG_LEVELS = ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
+PROJECT_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # beside pyproject.toml in a checkout
+
+
+def load_env_file(environ: Any = None) -> Path | None:
+    """Copy `KEY=value` lines from a `.env` file into the environment; return the file used, if any.
+
+    The file is `HATS_ENV_FILE` if set (`off` reads none), else `.env` in the folder the program was
+    started from, else `.env` in the project folder, so the dashboard tile finds it too. A variable
+    that is already set wins, and a line with no value is skipped. Other libraries read their API
+    keys from the environment, which is why the values are copied rather than returned.
+    """
+    if environ is None:
+        environ = os.environ
+    chosen = environ.get("HATS_ENV_FILE", "").strip()
+    if chosen.casefold() == "off":
+        return None
+    candidates = [Path(chosen)] if chosen else [Path.cwd() / ".env", PROJECT_ENV_FILE]
+    path = next((candidate for candidate in candidates if candidate.is_file()), None)
+    if path is None:
+        if chosen:
+            raise ValueError(f"HATS_ENV_FILE names a file that does not exist: {chosen!r}")
+        return None
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip().removeprefix("export ").strip()
+        name, equals, value = line.partition("=")
+        name, value = name.strip(), value.strip()
+        if not equals or not name or name.startswith("#"):
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if value and not environ.get(name):
+            environ[name] = value
+    return path
 
 
 def _integer(environ: Mapping[str, str], name: str, default: int, minimum: int, maximum: int | None = None) -> int:
@@ -54,6 +89,7 @@ class Settings:
     """Validated configuration. Build it with `from_env`, or directly in tests."""
 
     threshold: int = 3
+    mode: str | None = None  # None means the first mode in hats.json
     model: str | None = None
     model_timeout: float = 10.0
     db_path: str = "hats.sqlite3"
@@ -75,13 +111,19 @@ class Settings:
         `robot=True` applies the robot app's defaults: session memory is not kept between runs.
         Raises ValueError naming the offending variable.
         """
+        from too_many_hats.hats import load_modes
         from too_many_hats.adapters import (
             INPUTS,
             OUTPUTS,
         )  # imported here: adapters must not be needed to import config
 
         if environ is None:
+            load_env_file()  # only for the real environment: a mapping passed in is used as it is
             environ = os.environ
+
+        mode = environ.get("HATS_MODE", "").strip().casefold() or None
+        if mode is not None:
+            _choice({"HATS_MODE": mode}, "HATS_MODE", mode, tuple(load_modes()))
 
         robot_session = environ.get("HATS_ROBOT_SESSION", "").strip() or "robot"
         if not re.fullmatch(SESSION_ID_PATTERN, robot_session):
@@ -95,6 +137,7 @@ class Settings:
 
         return cls(
             threshold=_integer(environ, "HATS_THRESHOLD", 3, 1),
+            mode=mode,
             model=environ.get("HATS_MODEL", "").strip() or None,
             model_timeout=_positive(environ, "HATS_MODEL_TIMEOUT", 10.0),
             db_path=environ.get("HATS_DB", "").strip() or (":memory:" if robot else "hats.sqlite3"),

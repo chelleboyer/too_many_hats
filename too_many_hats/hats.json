@@ -1,5 +1,22 @@
 {
-  "crown": {"persona": "Executive", "capabilities": ["Strategic planning", "Decision making", "Delegation"]},
-  "pirate": {"persona": "Finance Manager", "capabilities": ["Budget management", "Cost control"]},
-  "chef": {"persona": "Project Manager", "capabilities": ["Resource allocation", "Deadline management"]}
+  "story": {
+    "title": "Too Many Hats",
+    "rules": "story",
+    "hats": {
+      "crown": {"persona": "Executive", "capabilities": ["Strategic planning", "Decision making", "Delegation"], "look": "a gold royal crown"},
+      "pirate": {"persona": "Finance Manager", "capabilities": ["Budget management", "Cost control"], "look": "a black pirate hat with a skull and crossbones"},
+      "chef": {"persona": "Project Manager", "capabilities": ["Resource allocation", "Deadline management"], "look": "a tall white chef's hat"}
+    }
+  },
+  "personas": {
+    "title": "Virtual Hats",
+    "rules": "persona",
+    "hats": {
+      "cowboy": {"persona": "Cowboy", "greeting": "Howdy, partner!", "gesture": "head_tilt", "style": "a warm, laconic cowboy", "look": "a wide-brimmed cowboy hat"},
+      "graduation": {"persona": "Graduation Celebration", "greeting": "Congratulations, cohort 11, on completing AI Makerspace's AI Engineering Bootcamp! You did it! Now go build something awesome!", "gesture": "celebrate", "style": "an overjoyed host celebrating AI engineering graduates", "look": "a square graduation cap (mortarboard) with a tassel"},
+      "hardhat": {"persona": "Engineer", "greeting": "Let's build something!", "gesture": "nod", "style": "a practical, upbeat engineer", "look": "a construction hard hat"},
+      "santa": {"persona": "Santa", "greeting": "Ho, ho, ho!", "gesture": "nod", "style": "a jolly Santa Claus", "look": "a red Santa hat with white trim and a pom-pom"},
+      "cap": {"persona": "Default", "greeting": "I'm back to being myself.", "gesture": "upright", "style": "a friendly small robot", "look": "a baseball cap"}
+    }
+  }
 }

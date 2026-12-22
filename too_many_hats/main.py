@@ -12,6 +12,7 @@ from typing import Any
 from reachy_mini import ReachyMini, ReachyMiniApp
 
 from too_many_hats.hub import Result
+from too_many_hats.hats import all_hats
 from too_many_hats.config import Settings, build_model, configure_logging
 from too_many_hats.web.app import make_router, build_runtime
 from too_many_hats.adapters import make_player
@@ -66,7 +67,7 @@ class TooManyHats(ReachyMiniApp):  # type: ignore[misc]
             return
         log.info("NFC reader connected on %s", status.get("port"))
         reader = NfcInput(
-            self.runtime.hats,
+            all_hats(self.runtime.modes),
             daemon_tag_fetcher(settings.daemon_url),
             stop_event=stop_event,
             interval=settings.nfc_interval,
@@ -74,8 +75,8 @@ class TooManyHats(ReachyMiniApp):  # type: ignore[misc]
         )
 
         def forget_on_reset(result: Result) -> None:
-            # A reset from the browser: the hat still on the reader becomes the first hat of the new story.
-            if result.kind == "reset" and result.session_id == settings.robot_session:
+            # A reset or a new mode from the browser: the hat still on the reader is offered again.
+            if result.kind in ("reset", "mode_selected") and result.session_id == settings.robot_session:
                 reader.tracker.forget()
 
         self.runtime.hub.subscribe(forget_on_reset)

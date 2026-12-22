@@ -67,6 +67,7 @@
         </g>
       </svg>
 
+      <label class="mode">Demo <select id="mode"></select></label>
       <div id="hats" class="hat-buttons" aria-label="Hats"></div>
       <div class="controls">
         <button id="remove" type="button">Remove hat</button>
@@ -83,13 +84,15 @@
       <h2>Persona</h2>
       <p id="persona" class="persona">none</p>
 
-      <h2>Fatigue</h2>
-      <div class="meter"><div id="fatigue-bar" class="meter-fill"></div></div>
-      <p id="fatigue" class="meter-label">0 / 3</p>
+      <div id="story-panel">
+        <h2>Fatigue</h2>
+        <div class="meter"><div id="fatigue-bar" class="meter-fill"></div></div>
+        <p id="fatigue" class="meter-label">0 / 3</p>
 
-      <h2>Responsibilities</h2>
-      <ul id="responsibilities" class="responsibilities"></ul>
-      <p id="no-responsibilities" class="empty">none yet</p>
+        <h2>Responsibilities</h2>
+        <ul id="responsibilities" class="responsibilities"></ul>
+        <p id="no-responsibilities" class="empty">none yet</p>
+      </div>
 
       <p id="note" class="note" aria-live="polite"></p>
     </aside>

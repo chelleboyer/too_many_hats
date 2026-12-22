@@ -3,7 +3,7 @@
 from itertools import permutations
 
 import pytest
-from wardrobe import TEST_HATS
+from wardrobe import TEST_HATS, TEST_MODES
 
 from too_many_hats.graph import FINALE, build_graph
 from too_many_hats.controller import Controller
@@ -15,7 +15,7 @@ class Session:
 
     def __init__(self):
         self.played = []
-        self.controller = Controller(build_graph(hats=TEST_HATS), play=self.played.extend)
+        self.controller = Controller(build_graph(modes=TEST_MODES), play=self.played.extend)
 
     def type(self, raw: str):
         return self.controller.dispatch(parse_keyword(raw, TEST_HATS))
@@ -41,6 +41,10 @@ class Session:
         ("ASK   keep My Case", "question", "keep My Case"),
         ("ask", "invalid", "ask"),
         ("ask   ", "invalid", "ask"),
+        ("mode personas", "mode_selected", "personas"),
+        ("  MODE  Story ", "mode_selected", "story"),
+        ("mode", "invalid", "mode"),
+        ("mode two words", "invalid", "mode two words"),
         ("crown please", "invalid", "crown please"),
         ("sombrero", "invalid", "sombrero"),
         ("", "invalid", ""),
@@ -128,11 +132,12 @@ def test_nfc_style_events_match_typed_keywords():
 
 
 def test_controller_uses_the_thread_it_is_given():
-    assert Controller(build_graph(hats=TEST_HATS), thread="fixed").thread == "fixed"
+    assert Controller(build_graph(modes=TEST_MODES), thread="fixed").thread == "fixed"
 
 
 def test_snapshot_of_a_fresh_session_has_empty_defaults():
     assert Session().controller.snapshot() == {
+        "mode": "",
         "active_hat": "",
         "active_persona": "",
         "responsibilities": [],

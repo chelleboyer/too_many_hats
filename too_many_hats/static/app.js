@@ -5,6 +5,7 @@
 
 const SESSION_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const MOVE_MS = 600;
+const GESTURE_MS = { nod: 1000, celebrate: 3400 }; // gestures are animations and take longer than a pose
 const DRAWN_HATS = ["crown", "pirate", "chef"];
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +13,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const app = {
   session: "",
+  modes: {},
+  mode: "",
   threshold: 3,
   postures: [],
   played: new Set(),
@@ -75,8 +78,32 @@ function wearHat(name) {
   }
 }
 
+// Draw one mode's controls: its hat buttons, and the story panel only where jobs pile up.
+function renderMode(name) {
+  const mode = app.modes[name];
+  if (!mode) return;
+  app.mode = name;
+  $("mode").value = name;
+  const story = mode.rules === "story";
+  $("story-panel").hidden = !story;
+  $("remove").hidden = !story; // a persona stays after its hat is gone
+  const hats = $("hats");
+  hats.replaceChildren();
+  for (const [hatName, hat] of Object.entries(mode.hats)) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.hat = hatName;
+    button.textContent = hatName;
+    button.title = hat.persona;
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => send("hat_placed", hatName));
+    hats.append(button);
+  }
+}
+
 function renderStatus(status) {
   app.threshold = status.threshold;
+  if (status.mode !== app.mode) renderMode(status.mode);
   wearHat(status.active_hat);
   $("persona").textContent = status.active_persona || "none";
   $("fatigue").textContent = `${status.fatigue_level} / ${status.threshold}`;
@@ -114,8 +141,10 @@ async function perform(action) {
     $("bubble").textContent = text;
     await speak(text, Math.max(1200, 45 * text.length));
   } else if (action.kind === "move") {
-    setPosture(String(action.value));
-    await sleep(MOVE_MS);
+    const posture = String(action.value);
+    setPosture(posture);
+    await sleep(GESTURE_MS[posture] || MOVE_MS);
+    if (GESTURE_MS[posture]) setPosture("upright"); // a gesture ends standing, as on the robot
   } else if (action.kind === "pause") {
     await sleep(1000 * Number(action.value));
   }
@@ -124,7 +153,11 @@ async function perform(action) {
 async function play(result) {
   $("note").textContent = "";
   if (result.kind === "hat_placed" && result.actions.length) wearHat(result.status.active_hat);
-  if (result.kind === "reset") $("bubble").textContent = "";
+  if (result.kind === "reset" || result.kind === "mode_selected") {
+    $("bubble").textContent = "";
+    renderMode(result.status.mode); // before the robot stands up, so the new hats are there to click
+    wearHat("");
+  }
   for (const action of result.actions) await perform(action);
   renderStatus(result.status);
   if (result.message) $("note").textContent = result.message;
@@ -206,19 +239,22 @@ async function start() {
   }
   app.threshold = wardrobe.threshold;
   app.postures = wardrobe.postures;
+  app.modes = wardrobe.modes;
   app.session = chooseSession(wardrobe.default_session);
   $("session-id").textContent = app.session;
 
-  for (const [name, hat] of Object.entries(wardrobe.hats)) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.hat = name;
-    button.textContent = name;
-    button.title = hat.persona;
-    button.setAttribute("aria-pressed", "false");
-    button.addEventListener("click", () => send("hat_placed", name));
-    $("hats").append(button);
+  for (const [name, mode] of Object.entries(wardrobe.modes)) {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = mode.title;
+    $("mode").append(option);
   }
+  $("mode").addEventListener("change", () => {
+    const chosen = $("mode").value;
+    $("mode").value = app.mode; // the page changes mode when the server says so, not before
+    send("mode_selected", chosen);
+  });
+  renderMode(wardrobe.default_mode);
 
   $("remove").addEventListener("click", () => send("hat_removed"));
   $("reset").addEventListener("click", () => send("reset"));

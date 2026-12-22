@@ -3,11 +3,11 @@
 import httpx
 import pytest
 
-from too_many_hats.hats import load_hats
+from too_many_hats.hats import all_hats, load_modes
 from too_many_hats.robot import tags
 
 
-HATS = load_hats()
+HATS = all_hats(load_modes())
 HAT = next(iter(HATS))
 
 

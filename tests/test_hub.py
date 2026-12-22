@@ -3,7 +3,7 @@
 import threading
 
 import pytest
-from wardrobe import TEST_HATS
+from wardrobe import TEST_HATS, TEST_MODES
 
 from too_many_hats.hub import SessionHub, open_checkpointer
 from too_many_hats.graph import FINALE, build_graph
@@ -22,12 +22,12 @@ REMOVE = {"kind": "hat_removed", "value": ""}
 
 @pytest.fixture
 def hub():
-    return SessionHub(build_graph(hats=TEST_HATS), threshold=3)
+    return SessionHub(build_graph(modes=TEST_MODES), threshold=3)
 
 
 def test_three_hats_reach_the_finale_and_match_a_plain_controller(hub):
     played = []
-    controller = Controller(build_graph(hats=TEST_HATS), play=played.extend)
+    controller = Controller(build_graph(modes=TEST_MODES), play=played.extend)
     actions = []
     for name in TEST_HATS:
         controller.dispatch(hat(name))
@@ -135,7 +135,7 @@ def test_a_failing_output_is_logged_and_state_is_kept(hub, caplog):
 def test_state_survives_a_restart_on_a_sqlite_file(tmp_path):
     path = str(tmp_path / "t.sqlite3")
     first = open_checkpointer(path)
-    hub = SessionHub(build_graph(hats=TEST_HATS, checkpointer=first.saver), threshold=3)
+    hub = SessionHub(build_graph(modes=TEST_MODES, checkpointer=first.saver), threshold=3)
     hub.dispatch("a", hat("crown"))
     hub.dispatch("a", hat("pirate"))
     first.close()
@@ -143,7 +143,7 @@ def test_state_survives_a_restart_on_a_sqlite_file(tmp_path):
 
     second = open_checkpointer(path)
     try:
-        hub = SessionHub(build_graph(hats=TEST_HATS, checkpointer=second.saver), threshold=3)
+        hub = SessionHub(build_graph(modes=TEST_MODES, checkpointer=second.saver), threshold=3)
         assert hub.status("a")["fatigue_level"] == 2
         result = hub.dispatch("a", hat("chef"))
         assert result.actions[-1] == ("say", FINALE)

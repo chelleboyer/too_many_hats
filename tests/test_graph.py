@@ -7,14 +7,16 @@ never breaks these. The real hats.json gets its own validity check below.
 from itertools import permutations
 
 import pytest
-from wardrobe import TEST_HATS
+from wardrobe import TEST_HATS, TEST_MODES
 from langchain_core.runnables import RunnableLambda
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from too_many_hats.hats import RESERVED
-from too_many_hats.graph import HATS, FINALE, step, build_graph
+from too_many_hats.graph import MODES, FINALE, step, build_graph
 from too_many_hats.adapters import POSTURES
 
+
+HATS = MODES["story"].hats  # the packaged story hats
 
 MEMORY = (
     "active_hat",
@@ -30,7 +32,7 @@ MEMORY = (
 
 @pytest.fixture
 def graph():
-    return build_graph(hats=TEST_HATS)
+    return build_graph(modes=TEST_MODES)
 
 
 def said(state) -> list[str]:
@@ -133,14 +135,14 @@ def test_sessions_do_not_leak(graph):
 
 
 def test_threshold_is_configurable():
-    graph = build_graph(threshold=2, hats=TEST_HATS)
+    graph = build_graph(threshold=2, modes=TEST_MODES)
     assert FINALE not in said(step(graph, "t", tag="chef"))
     assert FINALE in said(step(graph, "t", tag="crown"))
 
 
 def test_model_writes_the_intro_but_never_the_finale():
     model = FakeListChatModel(responses=["intro one", "intro two", "intro three", "an answer"])
-    graph = build_graph(model=model, hats=TEST_HATS)
+    graph = build_graph(model=model, modes=TEST_MODES)
     for hat in TEST_HATS:
         state = step(graph, "t", tag=hat)
     assert said(state) == ["intro three", FINALE]
@@ -152,8 +154,8 @@ def _broken(_prompt):
 
 
 def test_failing_model_falls_back_to_the_templates(caplog):
-    plain = build_graph(hats=TEST_HATS)
-    graph = build_graph(model=RunnableLambda(_broken), hats=TEST_HATS)
+    plain = build_graph(modes=TEST_MODES)
+    graph = build_graph(model=RunnableLambda(_broken), modes=TEST_MODES)
     with caplog.at_level("WARNING", logger="too_many_hats.graph"):
         for hat in TEST_HATS:
             expected = step(plain, "t", tag=hat)
@@ -165,13 +167,13 @@ def test_failing_model_falls_back_to_the_templates(caplog):
 
 
 def test_blank_model_output_falls_back_to_the_template():
-    plain = build_graph(hats=TEST_HATS)
-    graph = build_graph(model=FakeListChatModel(responses=["   "]), hats=TEST_HATS)
+    plain = build_graph(modes=TEST_MODES)
+    graph = build_graph(model=FakeListChatModel(responses=["   "]), modes=TEST_MODES)
     assert said(step(graph, "t", tag="crown")) == said(step(plain, "t", tag="crown"))
 
 
 def test_question_without_a_hat_never_calls_the_model():
-    graph = build_graph(model=RunnableLambda(_broken), hats=TEST_HATS)
+    graph = build_graph(model=RunnableLambda(_broken), modes=TEST_MODES)
     assert "not wearing a hat" in said(step(graph, "t", question="Who are you?"))[0]
 
 

@@ -8,7 +8,7 @@ import os
 import time
 
 import pytest
-from wardrobe import TEST_HATS
+from wardrobe import TEST_HATS, TEST_MODES
 
 from too_many_hats.hub import SessionHub
 from too_many_hats.graph import build_graph
@@ -39,7 +39,7 @@ def test_the_story_plays_on_the_simulator(mini, caplog):
     pauses = []
     output = ReachyOutput(mini, speaker=None)
     output.pause = pauses.append  # the three-second pause is not what is being measured
-    hub = SessionHub(build_graph(hats=TEST_HATS), threshold=3)
+    hub = SessionHub(build_graph(modes=TEST_MODES), threshold=3)
     hub.attach_output("robot", make_player(output))
 
     started = time.monotonic()
@@ -51,4 +51,4 @@ def test_the_story_plays_on_the_simulator(mini, caplog):
     assert pauses == [3]
     assert [record for record in caplog.records if record.name.startswith("too_many_hats")] == []
     # The moves really ran and each one blocked until it finished.
-    assert elapsed >= 0.9 * sum(pose.duration for pose in POSES.values())
+    assert elapsed >= 0.9 * sum(POSES[name][0].duration for name in ("upright", "head_tilt", "droop", "lower_head"))

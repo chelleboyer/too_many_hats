@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from wardrobe import TEST_HATS
+from wardrobe import TEST_HATS, TEST_MODES
 
 from too_many_hats.hub import SessionHub
 from too_many_hats.graph import FINALE, build_graph
@@ -153,7 +153,7 @@ def test_daemon_fetcher_raises_on_an_error_status():
 
 
 def test_real_hats_reach_the_finale_through_the_hub():
-    hub = SessionHub(build_graph(hats=TEST_HATS), threshold=3)
+    hub = SessionHub(build_graph(modes=TEST_MODES), threshold=3)
     robot = RecordingOutput()
     hub.attach_output("robot", make_player(robot))
     gap = [EMPTY] * 3

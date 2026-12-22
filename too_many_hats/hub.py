@@ -26,8 +26,6 @@ __all__ = ["SESSION_ID_PATTERN", "Checkpointer", "Result", "SessionHub", "open_c
 
 log = logging.getLogger(__name__)
 
-RESET_ACTION = ("move", "upright")
-
 Listener = Callable[["Result"], None]
 
 
@@ -73,10 +71,14 @@ def open_checkpointer(db_path: str) -> Checkpointer:
 class SessionHub:
     """Runs events against sessions and fans the results out."""
 
-    def __init__(self, graph: Any, threshold: int) -> None:
-        """Wrap a compiled graph; `threshold` is reported in every status."""
+    def __init__(self, graph: Any, threshold: int, default_mode: str = "story") -> None:
+        """Wrap a compiled graph; `threshold` and the mode are reported in every status.
+
+        `default_mode` must be the graph's default: it names the mode of a session that has not chosen one.
+        """
         self.graph = graph
         self.threshold = threshold
+        self.default_mode = default_mode
         self._registry = threading.Lock()
         self._locks: dict[str, threading.Lock] = {}
         self._listeners: list[Listener] = []
@@ -90,8 +92,9 @@ class SessionHub:
         return Controller(self.graph, play=play or (lambda actions: None), thread=session_id)
 
     def status(self, session_id: str) -> dict[str, Any]:
-        """Return the session's memory plus the finale threshold."""
-        return {**self._controller(session_id).snapshot(), "threshold": self.threshold}
+        """Return the session's memory, with its mode filled in, plus the finale threshold."""
+        snapshot = self._controller(session_id).snapshot()
+        return {**snapshot, "mode": snapshot["mode"] or self.default_mode, "threshold": self.threshold}
 
     def subscribe(self, listener: Listener) -> Callable[[], None]:
         """Call `listener` with every Result; returns a function that unsubscribes it."""
@@ -116,11 +119,15 @@ class SessionHub:
         with self._lock(session_id):
             collected: list[Any] = []
             controller = self._controller(session_id, collected.extend)
-            if kind == "reset":
+            if kind in ("reset", "mode_selected"):
                 # Not Controller's reset: the session id must stay the same for the robot and open sockets.
+                # A reset keeps the mode; choosing a mode is a reset into that mode.
+                mode = event["value"] if kind == "mode_selected" else self.status(session_id)["mode"]
                 self.graph.checkpointer.delete_thread(session_id)
-                collected.append(RESET_ACTION)  # the browser and the robot both stand back up
-                message: str | None = "Session cleared."
+                # Selecting the mode stands the browser's robot and the real one back up.
+                message: str | None = controller.dispatch({"kind": "mode_selected", "value": mode})
+                if kind == "reset":
+                    message = "Session cleared."
             else:
                 message = controller.dispatch(event)
             result = Result(

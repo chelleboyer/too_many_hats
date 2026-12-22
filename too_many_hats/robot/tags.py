@@ -14,7 +14,7 @@ import argparse
 from typing import Any
 from collections.abc import Sequence
 
-from too_many_hats.hats import load_hats
+from too_many_hats.hats import all_hats, load_modes
 from too_many_hats.config import Settings
 
 
@@ -118,7 +118,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        hats = load_hats()
+        hats = all_hats(load_modes())
         settings = Settings.from_env()
     except ValueError as exc:
         print(exc, file=sys.stderr)
