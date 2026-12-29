@@ -8,15 +8,17 @@ too_many_hats/
   graph.py              # state, nodes, routing, checkpointing
   keyword_simulator.py  # keyboard input adapter (stands in for NFC)
   hats.json             # persona configuration
+  evaluate.py           # `eval` command: raven-1 judges the session
   test_graph.py         # graph behavior tests
   test_simulator.py     # keyword parsing and controller tests
+  test_evaluate.py      # trajectory and report tests (no network)
 ```
 
 ## Run
 
 ```bash
 pip install -r requirements.txt
-python main.py     # crown | pirate | chef | remove | status | reset | quit | ask <question>
+python main.py     # crown | pirate | chef | remove | status | eval | reset | quit | ask <question>
 pytest
 ```
 
@@ -29,6 +31,21 @@ HATS_MODEL=anthropic:claude-haiku-4-5 python main.py
 
 `HATS_THRESHOLD=5 python main.py` delays the finale for longer demos.
 
+## Evaluate a session
+
+```bash
+OPENROUTER_API_KEY=sk-or-... python main.py   # then type `eval` at any point
+```
+
+`eval` sends the current session (every hat, question and reply since the last
+`reset`) to [raven-1](https://docs.langchain.com/langsmith/trajectory-model-openrouter)
+through OpenRouter and prints one line per question: the answer (a probability for
+yes/no questions, a level for `fatigue_arc`) and the passage it rests on. The
+questions live in `QUESTIONS` in `evaluate.py`. Nothing is sent unless you type `eval`.
+
+Template mode is deterministic, so it tells you whether raven-1 is right. The
+answers get interesting with `HATS_MODEL` set.
+
 ## Add a hat
 
 Add one entry to `hats.json`:
@@ -38,15 +55,15 @@ Add one entry to `hats.json`:
 ```
 
 That's it. The name must be a single lowercase word and not a simulator command
-(`remove`, `status`, `reset`, `quit`, `ask`); `pytest` checks this for you.
+(`remove`, `status`, `eval`, `reset`, `quit`, `ask`); `pytest` checks this for you.
 The finale still fires at `HATS_THRESHOLD` (default 3), however many hats exist.
 
 ## How it works
 
 An input adapter emits `InputEvent`s (`{"kind": ..., "value": ...}`). `Controller.dispatch`
 in `main.py` routes each one: hat and question events go to the graph through
-`step(graph, thread_id, tag=..., question=...)`, `status` reads the checkpoint, and
-`reset` starts a new thread.
+`step(graph, thread_id, tag=..., question=...)` and are logged, `status` reads the
+checkpoint, `eval` sends the log to raven-1, and `reset` starts a new thread and log.
 
 | Event | Path through the graph |
 |---|---|

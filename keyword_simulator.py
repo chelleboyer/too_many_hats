@@ -8,7 +8,7 @@ from typing import Callable, Collection, Literal, TypedDict
 
 
 class InputEvent(TypedDict):
-    kind: Literal["hat_placed", "hat_removed", "question", "status", "reset", "quit", "invalid"]
+    kind: Literal["hat_placed", "hat_removed", "question", "status", "eval", "reset", "quit", "invalid"]
     value: str
 
 
@@ -20,7 +20,7 @@ def parse_keyword(raw: str, hats: Collection[str]) -> InputEvent:
         return {"kind": "hat_placed", "value": keyword}
     if keyword == "remove":
         return {"kind": "hat_removed", "value": ""}
-    if keyword in {"status", "reset", "quit"}:
+    if keyword in {"status", "eval", "reset", "quit"}:
         return {"kind": keyword, "value": ""}
     if keyword.startswith("ask ") and raw[4:].strip():
         return {"kind": "question", "value": raw[4:].strip()}
@@ -28,7 +28,7 @@ def parse_keyword(raw: str, hats: Collection[str]) -> InputEvent:
 
 
 def run_simulator(dispatch: Callable[[InputEvent], str | None], hats: Collection[str]) -> None:
-    print(f"{' | '.join(hats)} | remove | status | reset | quit")
+    print(f"{' | '.join(hats)} | remove | status | eval | reset | quit")
     print("Use ask <question> to talk to the active persona.")
     while True:
         try:

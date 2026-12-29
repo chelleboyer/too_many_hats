@@ -1,15 +1,17 @@
 """Too Many Hats: application controller and terminal entry point.
 
 Optional environment variables:
-  HATS_THRESHOLD  activations before the finale (default 3)
-  HATS_MODEL      e.g. "anthropic:claude-haiku-4-5" (needs `pip install langchain`
-                  plus the provider package); unset uses built-in templates
+  HATS_THRESHOLD      activations before the finale (default 3)
+  HATS_MODEL          e.g. "anthropic:claude-haiku-4-5" (needs `pip install langchain`
+                      plus the provider package); unset uses built-in templates
+  OPENROUTER_API_KEY  enables the `eval` command (see evaluate.py)
 """
 
 import os
 import time
 import uuid
 
+from evaluate import evaluate
 from graph import HATS, build_graph, step
 from keyword_simulator import InputEvent, run_simulator
 
@@ -32,20 +34,23 @@ class Controller:
         self.graph = graph
         self.play = play
         self.thread = str(uuid.uuid4())
+        self.log = []  # (event, actions) per graph turn this session; `eval` judges it
 
     def dispatch(self, event: InputEvent) -> str | None:
         kind, value = event["kind"], event["value"]
-        if kind == "hat_placed":
-            self.play(step(self.graph, self.thread, tag=value)["actions"])
-        elif kind == "hat_removed":
-            step(self.graph, self.thread)
-            return "Hat removed."
-        elif kind == "question":
-            self.play(step(self.graph, self.thread, question=value)["actions"])
-        elif kind == "status":
+        if kind in ("hat_placed", "hat_removed", "question"):
+            tag, question = (value, "") if kind == "hat_placed" else ("", value)
+            actions = step(self.graph, self.thread, tag=tag, question=question)["actions"]
+            self.log.append((event, actions))
+            self.play(actions)
+            return "Hat removed." if kind == "hat_removed" else None
+        if kind == "status":
             return self.status()
-        elif kind == "reset":
+        if kind == "eval":
+            return evaluate(self.log, HATS)
+        if kind == "reset":
             self.thread = str(uuid.uuid4())
+            self.log = []
             return "Session cleared."
         return None
 
