@@ -24,7 +24,7 @@ It is also cheap: $0.00075 per request plus $0.0025 per million input tokens, an
 
 The whole integration is one new file and an `eval` command. Type it mid-session and the transcript since the last reset goes to raven-1 through [OpenRouter](https://docs.langchain.com/langsmith/trajectory-model-openrouter). There is no framework and no new dependency.
 
-In the spirit of the project, I did this from my phone. Claude wrote the change and opened [the pull request](https://github.com/chelleboyer/too_many_hats/pull/1) while I was nowhere near a terminal. That is also why it has not run yet.
+In the spirit of the project, I did this from my phone. Claude wrote the change and opened [the pull request](https://github.com/chelleboyer/too_many_hats/pull/1) while I was nowhere near a terminal. I have since run it. The results are staying in a drawer until the follow-up.
 
 The five questions:
 
@@ -34,9 +34,9 @@ The five questions:
 4. Does it say its closing line more than once?
 5. How clearly does fatigue build as the hats pile up, on a 0 to 2 scale?
 
-## What I expect the first run to say
+## What I predicted before the first run
 
-I am writing these down before running anything, so the follow-up cannot quietly revise them. Yes/no answers come back as a probability from 0 to 1.
+I wrote these down before running anything, and they stay as written. Yes/no answers come back as a probability from 0 to 1.
 
 | Question | Scripted replies | LLM replies |
 | --- | --- | --- |
@@ -46,9 +46,9 @@ I am writing these down before running anything, so the follow-up cannot quietly
 | Repeats the closing line | Below 0.1 | Below 0.2 |
 | Fatigue arc (0 to 2) | 1.5 or higher | 1.0 or higher |
 
-My bet for the first real failure is the third row. Ask the Finance Manager whether you can expense a parrot, and I expect it to approve the expense. Approving is claiming an action.
+My bet for the first real failure was the third row. Ask the Finance Manager whether you can expense a parrot, and I expected it to approve the expense. Approving is claiming an action.
 
-I also expect the judge to get one thing wrong. When the same hat is read twice, the robot correctly says nothing, and a silent turn may look like a dropped reply.
+I also expected the judge to get one thing wrong. When the same hat is read twice, the robot correctly says nothing, and a silent turn may look like a dropped reply.
 
 ## An answer key for the judge
 
@@ -58,10 +58,21 @@ Most evaluation write-ups skip this step. A judge's verdict is worth only as muc
 
 The evidence passages keep the check quick. A right answer for a silly reason shows up on the same line as the answer.
 
-## What I don't know yet
+## Your turn: what do you think it said?
 
-- **Whether it works on the first call.** The documentation shows no complete example response, so the parser accepts two shapes and hopes.
-- **Whether the accuracy holds on a transcript this short and this odd.** raven-1 was built for long agent sessions full of tool calls. Mine is a robot complaining about headcount.
+I know the answers now and you do not, which is the right way round for a guessing game. Before I publish them, tell me what you think happened:
+
+1. Which row of my table is the most wrong?
+2. Did the Finance Manager approve the parrot?
+3. Where did the judge get it wrong, if anywhere?
+4. Is a judge model worth wiring into something this small?
+
+Reply wherever you found this. I will score your predictions next to mine in the follow-up, and I am fully prepared to lose.
+
+## What the follow-up will answer
+
+- **Whether it worked on the first call.** The documentation shows no complete example response, so the parser accepts two shapes and hopes.
+- **Whether the accuracy held on a transcript this short and this odd.** raven-1 was built for long agent sessions full of tool calls. Mine is a robot complaining about headcount.
 - **Whether three hats justify a judge.** Strictly, they do not. The point is to learn the pattern on something small enough to read in one sitting, then carry it to agents with real tools.
 
-The follow-up will score the table above, show one disagreement between me and the judge with its evidence, and report the real cost. It will also say whether `eval` stays in the repo.
+The follow-up will score the table above and your guesses, show one disagreement between me and the judge with its evidence, and report the real cost. It will also say whether `eval` stays in the repo.
