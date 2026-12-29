@@ -30,6 +30,7 @@ INTRO_PROMPT = ChatPromptTemplate.from_template(
     "Your role capabilities are {capabilities}.\n"
     "Your accumulated responsibilities are {responsibilities}.\n"
     "Your fatigue level is {fatigue_level} out of {threshold}.\n"
+    "Speak in the manner of {style}.\n"
     "Introduce yourself and explain your role in one or two sentences.\n"
     "Acknowledge previous responsibilities as appropriate.\n"
     "Do not claim to have executed actions or deliver the finale."
@@ -37,6 +38,7 @@ INTRO_PROMPT = ChatPromptTemplate.from_template(
 QUESTION_PROMPT = ChatPromptTemplate.from_template(
     "You are currently acting as {active_persona}.\n"
     "Your role capabilities are {capabilities}.\n"
+    "Speak in the manner of {style}.\n"
     "Answer this question in character, in one or two sentences, without "
     "claiming to have executed actions: {question}"
 )
@@ -161,10 +163,15 @@ def build_graph(
     def evaluate_fatigue(state: HatState) -> dict[str, Any]:
         fatigue = state["switch_count"]
         posture = "upright" if fatigue == 1 else "droop" if fatigue >= threshold else "head_tilt"
-        return {"fatigue_level": fatigue, "actions": [("move", posture)]}
+        # A hat's own gesture first, then the posture that shows how tired the robot is.
+        gesture = mode_of(state).hats[state["active_hat"]].get("gesture")
+        moves = [("move", gesture)] if gesture else []
+        return {"fatigue_level": fatigue, "actions": [*moves, ("move", posture)]}
 
     def generate_response(state: HatState) -> dict[str, Any]:
-        template = f"I'm the {state['active_persona']}. I handle {_phrase(state['capabilities'])}."
+        hat = mode_of(state).hats[state["active_hat"]]
+        style = hat.get("style") or f"a {state['active_persona']}"
+        template = hat.get("intro") or f"I'm the {state['active_persona']}. I handle {_phrase(state['capabilities'])}."
         other = [r for r in state["responsibilities"] if r not in state["capabilities"]]
         if other and state["fatigue_level"] >= threshold:
             template += f" That's on top of {_phrase(other)}. Is there headcount for this?"
@@ -172,7 +179,12 @@ def build_graph(
             template += f" Apparently, I'm still responsible for {_phrase(other)}."
         elif state["fatigue_level"] > 1:
             template += " Again."
-        text = generate(INTRO_PROMPT, {**state, "threshold": threshold}, template)
+        # A hat with an intro of its own is never model-written, like a greeting: the same words every time.
+        text = (
+            template
+            if hat.get("intro")
+            else generate(INTRO_PROMPT, {**state, "threshold": threshold, "style": style}, template)
+        )
         return {"actions": state["actions"] + [("say", text)]}
 
     def route_finale(state: HatState) -> str:
@@ -202,7 +214,8 @@ def build_graph(
             template = (
                 f"Speaking strictly as the {state['active_persona']}: my remit is {_phrase(state['capabilities'])}."
             )
-            text = generate(QUESTION_PROMPT, dict(state), template)
+            style = (hat or {}).get("style") or f"a {state['active_persona']}"
+            text = generate(QUESTION_PROMPT, {**state, "style": style}, template)
         return {"actions": [("say", text)]}
 
     def remove_hat(state: HatState) -> dict[str, Any]:

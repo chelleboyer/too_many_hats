@@ -13,6 +13,7 @@ import threading
 from typing import Any
 from pathlib import Path
 from contextlib import asynccontextmanager
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 
 from fastapi import Path as PathParam, FastAPI, APIRouter, WebSocket, HTTPException, WebSocketDisconnect
@@ -22,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from too_many_hats.hub import Result, SessionHub, Checkpointer, open_checkpointer
 from too_many_hats.hats import Modes, all_hats
 from too_many_hats.graph import MODES, build_graph
+from too_many_hats.voice import Speaker, build_cloud_speaker
 from too_many_hats.config import SESSION_ID_PATTERN, Settings, build_model, configure_logging
 from too_many_hats.adapters import INPUTS, OUTPUTS, POSTURES, make_player
 from too_many_hats.web.schemas import EventIn, HatsOut, ResultOut, StatusOut
@@ -32,6 +34,7 @@ log = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 POLICY_VIOLATION = 1008
+REMEMBERED_RESULTS = 64  # how many recent results can still be asked for as speech
 
 Connection = tuple[asyncio.AbstractEventLoop, "asyncio.Queue[dict[str, Any]]"]
 
@@ -57,10 +60,17 @@ async def _until_closed(websocket: WebSocket) -> None:
 class Runtime:
     """Everything one running server owns: storage, graph, hub and the open WebSockets."""
 
-    def __init__(self, settings: Settings, *, model: Any = None, modes: Modes = MODES) -> None:
-        """Remember the configuration; nothing is opened until `open()`."""
+    def __init__(
+        self, settings: Settings, *, model: Any = None, modes: Modes = MODES, speaker: Speaker | None = None
+    ) -> None:
+        """Remember the configuration; nothing is opened until `open()`.
+
+        `speaker` is a voice whose clips the page may play; None leaves the page to its own voice.
+        """
         self.settings = settings
         self.modes = modes
+        self.speaker = speaker
+        self._spoken: OrderedDict[str, tuple[str, str, list[str | None]]] = OrderedDict()
         self.default_mode = settings.mode or next(iter(modes))
         self._model = model
         self._checkpointer: Checkpointer | None = None
@@ -100,13 +110,43 @@ class Runtime:
     def publish(self, result: Result) -> None:
         """Queue a result for every WebSocket on its session. Called from worker threads."""
         frame = {"type": "result", **result_payload(result)}
+        lines = [str(value) if kind == "say" else None for kind, value in result.actions]
+        hat = str(result.status.get("active_hat") or "")
         with self._lock:
             connections = list(self._connections.get(result.session_id, []))
+            if self.speaker is not None and any(lines):
+                self._spoken[result.event_id] = (result.session_id, hat, lines)
+                while len(self._spoken) > REMEMBERED_RESULTS:
+                    self._spoken.popitem(last=False)
+        if self.speaker is not None and any(lines):
+            # Start on the clips now: they are usually ready by the time the move before them ends.
+            threading.Thread(target=self._prewarm, args=(lines, hat), name="hats-voice", daemon=True).start()
         for loop, queue in connections:
             try:
                 loop.call_soon_threadsafe(queue.put_nowait, frame)
             except RuntimeError:  # the socket's event loop has shut down
                 log.debug("Dropped a frame for a closed connection on session %s", result.session_id)
+
+    def _prewarm(self, lines: list[str | None], hat: str) -> None:
+        assert self.speaker is not None
+        for line in lines:
+            if line:
+                try:
+                    self.speaker.synthesize(line, hat)
+                except Exception as exc:  # whoever plays the line meets the same failure and handles it
+                    log.debug("Could not prepare a clip: %s", exc)
+
+    def speech(self, session_id: str, event_id: str, index: int) -> tuple[Path, float] | None:
+        """Return the clip for one `say` action of a recent result, or None if there is no such line.
+
+        Only lines the server itself produced can be asked for, so nobody can spend the voice on other text.
+        """
+        with self._lock:
+            session, hat, lines = self._spoken.get(event_id, ("", "", []))
+        if self.speaker is None or session != session_id or not 0 <= index < len(lines):
+            return None
+        line = lines[index]
+        return self.speaker.synthesize(line, hat) if line else None
 
     def connect(self, session_id: str, connection: Connection) -> None:
         """Register a WebSocket's queue for a session."""
@@ -128,9 +168,11 @@ class Runtime:
             return len(self._connections.get(session_id, []))
 
 
-def build_runtime(settings: Settings, *, model: Any = None, modes: Modes = MODES) -> Runtime:
+def build_runtime(
+    settings: Settings, *, model: Any = None, modes: Modes = MODES, speaker: Speaker | None = None
+) -> Runtime:
     """Create and open a runtime."""
-    return Runtime(settings, model=model, modes=modes).open()
+    return Runtime(settings, model=model, modes=modes, speaker=speaker).open()
 
 
 def make_router(runtime: Runtime, *, default_session: str | None = None) -> APIRouter:
@@ -150,6 +192,7 @@ def make_router(runtime: Runtime, *, default_session: str | None = None) -> APIR
                 for name, mode in runtime.modes.items()
             },
             "default_mode": runtime.default_mode,
+            "voice": runtime.speaker is not None,
             "threshold": runtime.settings.threshold,
             "postures": list(POSTURES),
             "default_session": default_session,
@@ -177,6 +220,17 @@ def make_router(runtime: Runtime, *, default_session: str | None = None) -> APIR
                 raise HTTPException(422, "A question needs some text")
         dispatched: InputEvent = {"kind": event.kind, "value": value}
         return result_payload(runtime.hub.dispatch(sid, dispatched))
+
+    @router.get("/api/sessions/{sid}/speech/{event_id}/{index}", response_class=FileResponse)
+    def speech(event_id: str, index: int, sid: str = session_path) -> FileResponse:
+        try:
+            clip = runtime.speech(sid, event_id, index)
+        except Exception as exc:
+            log.warning("No clip for the page (%s); it will use its own voice", exc)
+            raise HTTPException(503, "The voice is not available") from None
+        if clip is None:
+            raise HTTPException(404, "No such line")
+        return FileResponse(clip[0], media_type="audio/wav")
 
     @router.websocket("/api/sessions/{sid}/ws")
     async def session_socket(websocket: WebSocket, sid: str) -> None:
@@ -208,10 +262,12 @@ def make_router(runtime: Runtime, *, default_session: str | None = None) -> APIR
     return router
 
 
-def create_app(settings: Settings | None = None, *, model: Any = None, modes: Modes = MODES) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, model: Any = None, modes: Modes = MODES, speaker: Speaker | None = None
+) -> FastAPI:
     """Build the standalone web app. Reads no environment: `main()` does that."""
     settings = settings or Settings()
-    runtime = Runtime(settings, model=model, modes=modes)
+    runtime = Runtime(settings, model=model, modes=modes, speaker=speaker)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -254,12 +310,13 @@ def main() -> None:
     try:
         settings = Settings.from_env()
         model = build_model(settings)
+        speaker = build_cloud_speaker(settings, MODES)
     except (ValueError, RuntimeError) as exc:
         print(exc, file=sys.stderr)
         sys.exit(2)
     configure_logging(settings.log_level)
     uvicorn.run(
-        create_app(settings, model=model),
+        create_app(settings, model=model, speaker=speaker),
         host=settings.host,
         port=settings.port,
         log_level=settings.log_level.lower(),

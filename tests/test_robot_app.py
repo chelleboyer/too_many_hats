@@ -12,6 +12,10 @@ pytest.importorskip("reachy_mini")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from too_many_hats import main as robot_app  # noqa: E402
+from too_many_hats.robot.poses import POSES  # noqa: E402
+
+
+CROWN_MOVES = len(POSES["regal"]) + 1  # the crown's own gesture, then the upright posture
 
 
 class FakeMedia:
@@ -26,6 +30,12 @@ class FakeMini:
 
     def goto_target(self, **kwargs):
         self.moves.append(kwargs)
+
+    def enable_wobbling(self):
+        self.wobbling = True
+
+    def disable_wobbling(self):
+        self.wobbling = False
 
 
 @pytest.fixture
@@ -90,11 +100,11 @@ def test_run_resets_attaches_the_robot_and_stops(app, monkeypatch, caplog):
     stop, thread = run_in_thread(app, mini)
     try:
         assert wait_for(lambda: mini.moves)  # the reset has stood the robot up
-        assert mini.moves[0]["head"] == {"pitch": 0, "roll": 0, "degrees": True}
+        assert (mini.moves[0]["head"]["pitch"], mini.moves[0]["head"]["roll"]) == (0, 0)
         assert hub.status("robot")["fatigue_level"] == 0
         result = hub.dispatch("robot", {"kind": "hat_placed", "value": "crown"})
         assert result.status["fatigue_level"] == 1
-        assert len(mini.moves) == 2
+        assert len(mini.moves) == 1 + CROWN_MOVES
         assert threading.active_count() == started + 1  # no NFC thread
     finally:
         stop.set()
@@ -117,11 +127,11 @@ def test_run_reads_hats_from_the_nfc_reader_when_it_is_there(app, monkeypatch):
     stop, thread = run_in_thread(app, mini)
     try:
         assert wait_for(lambda: hub.status("robot")["active_hat"] == "crown")
-        assert wait_for(lambda: len(mini.moves) == 2)  # stood up by the reset, then the crown
+        assert wait_for(lambda: len(mini.moves) == 1 + CROWN_MOVES)  # stood up by the reset, then the crown
 
         # Reset from the browser with the crown still on the reader: it counts as the first hat again.
         hub.dispatch("robot", robot_app.RESET)
-        assert wait_for(lambda: len(mini.moves) == 4)
+        assert wait_for(lambda: len(mini.moves) == 2 * (1 + CROWN_MOVES))
         status = hub.status("robot")
         assert (status["active_hat"], status["fatigue_level"], status["hat_history"]) == ("crown", 1, ["crown"])
     finally:
@@ -152,8 +162,9 @@ def test_the_robot_app_uses_the_configured_model(monkeypatch):
     )
     app = robot_app.TooManyHats()
     try:
-        result = app.runtime.hub.dispatch("robot", {"kind": "hat_placed", "value": "crown"})
-        assert ("say", "a model intro") in result.actions
+        app.runtime.hub.dispatch("robot", {"kind": "hat_placed", "value": "crown"})
+        result = app.runtime.hub.dispatch("robot", {"kind": "question", "value": "What do you do?"})
+        assert result.actions == [("say", "a model intro")]
     finally:
         app.runtime.close()
 

@@ -126,6 +126,49 @@ body {
 .posture-celebrate .antenna-left { animation: cheer-left 0.85s ease-in-out 4; }
 .posture-celebrate .antenna-right { animation: cheer-right 0.85s ease-in-out 4; }
 
+.posture-regal .head { animation: regal 2.3s ease-in-out; }
+.posture-swagger .head { animation: swagger 2.2s ease-in-out; }
+.posture-swagger .antenna { animation: sway 2.2s ease-in-out; }
+.posture-flourish .head { animation: flourish 1.3s ease-in-out; }
+.posture-flourish .antenna-left { animation: cheer-left 1.3s ease-in-out; }
+.posture-tip_hat .head { animation: tip-hat 1.3s ease-in-out; }
+.posture-inspect .head { animation: inspect 2.1s ease-in-out; }
+.posture-belly_laugh .head { animation: belly-laugh 0.42s ease-in-out 4; }
+.posture-belly_laugh .antenna { animation: sway 0.42s ease-in-out 4; }
+.posture-perk_up .head { animation: perk-up 0.8s ease-out; }
+.posture-perk_up .antenna-left { animation: cheer-left 0.8s ease-out; }
+
+@keyframes regal {
+  30% { transform: translate(-10px, -8px) rotate(-5deg); }
+  75% { transform: translate(10px, -8px) rotate(5deg); }
+}
+@keyframes swagger {
+  20% { transform: translate(8px, 2px) rotate(12deg); }
+  50% { transform: translate(-8px, 2px) rotate(-12deg); }
+  80% { transform: translate(8px, 2px) rotate(12deg); }
+}
+@keyframes sway {
+  25% { transform: rotate(25deg); }
+  75% { transform: rotate(-25deg); }
+}
+@keyframes flourish {
+  30% { transform: translateY(-10px) rotate(9deg); }
+  60% { transform: translateY(5px) rotate(-5deg); }
+}
+@keyframes tip-hat {
+  35%, 60% { transform: translateY(14px) rotate(6deg); }
+}
+@keyframes inspect {
+  28% { transform: translate(-16px, 6px); }
+  66% { transform: translate(16px, 6px); }
+  82% { transform: translateY(12px); }
+}
+@keyframes belly-laugh {
+  50% { transform: translateY(-9px) rotate(-2deg); }
+}
+@keyframes perk-up {
+  40% { transform: translateY(-10px); }
+}
 @keyframes nod {
   40% { transform: translateY(12px) rotate(0deg); }
 }
@@ -151,6 +194,15 @@ body {
 .hat-bone { fill: #f4f1ea; }
 .hat-bone-line { stroke: #f4f1ea; stroke-width: 4; stroke-linecap: round; }
 .hat-white { fill: #ffffff; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
+.hat-leather { fill: #9a6a3c; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
+.hat-leather-band { fill: #5e3d20; stroke: var(--robot-line); stroke-width: 2; stroke-linejoin: round; }
+.hat-tassel-knot { fill: #e8b93a; stroke: var(--robot-line); stroke-width: 2; }
+.hat-tassel { fill: none; stroke: #e8b93a; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.hat-tassel-end { fill: #e8b93a; stroke: var(--robot-line); stroke-width: 2; stroke-linejoin: round; }
+.hat-yellow { fill: #f2c230; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
+.hat-red { fill: #c8352b; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
+.hat-blue { fill: #2f5f9e; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
+.hat-blue-bill { fill: #1f4273; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
 .hat-plain { fill: #6d86a8; stroke: var(--robot-line); stroke-width: 3; stroke-linejoin: round; }
 .hat-label { fill: #ffffff; font: 600 12px system-ui, sans-serif; }
 

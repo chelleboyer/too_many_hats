@@ -16,19 +16,39 @@ robot with NFC-tagged hats. Read `README.md` for the layout and how to run each 
 - **Adapters are the only place terminal or hardware code lives**: `adapters.py` for the rehearsal devices,
   `robot/` for the Reachy ones. A new device is a new adapter, not a change to the graph, controller, hub
   or UI.
-- **The finale and the greetings are never model-written.** `FINALE` is a constant and a persona hat's
-  greeting comes from `hats.json`; a model only writes story intros and answers, and any model failure
-  falls back to the template line.
+- **The finale, greetings and intros are never model-written.** `FINALE` is a constant; a persona hat's
+  `greeting` and a story hat's `intro` come from `hats.json` word for word. A model only writes answers,
+  and intros for hats that have none, and any model failure falls back to the template line.
 - **`hats.json` is the only place modes and hats are defined.** The UI and the NFC reader both take names
   from it. A hat name belongs to one mode only.
 - **The mode lives in session state.** Choosing a mode is an event (`mode_selected`) like any other, so
   browsers and the robot always agree on it. A mode's `rules` (`story` or `persona`) pick the path through
   the graph; a new kind of demo is a new `rules` value, not a second graph.
 - **Every posture the graph emits must be in `adapters.POSTURES`**, including every `gesture` in
-  `hats.json`, and `robot/poses.py` must have keyframes for each. Tests enforce both.
-- **`too_many_hats/main.py` is the only module that imports `reachy_mini`.** Everything in `robot/` takes the
+  `hats.json`, and `robot/poses.py` must have keyframes for each. Tests enforce both. A gesture
+  (`adapters.GESTURES`) ends upright, stays inside the limits the pose test checks, and has a matching
+  animation in `static/style.css` and a duration in `GESTURE_MS` in `static/app.js`.
+- **Only `too_many_hats/main.py` and `too_many_hats/talk/app.py` import `reachy_mini`**, and only
+  `talk/app.py` imports `reachy_mini_conversation_app`. Both are left out of coverage and CI. Everything in `robot/` takes the
   robot as an argument and imports `httpx` and `pyttsx3` inside functions, so the web app, the tests and CI
-  work without the `robot` extra.
+  work without the `robot` extra. `voice.py` imports `httpx` inside functions for the same reason.
+- **The camera is an input adapter** (`robot/camera_input.py`): it is given its frame source and its
+  classifier, emits the same `hat_placed` event as every other input, and never emits `hat_removed`. A
+  camera gap or a model error changes nothing and never stops the loop.
+- **Hat Talk (`talk/app.py`) wraps the conversation app; it does not reimplement it.** The hat watcher
+  (`personas.watch_hats`) only reads the camera and speaks the conversation app's JSON-RPC, the same way
+  from inside Hat Talk and from `too-many-hats-spotter`. It must never move the robot. `talk/` has no
+  `static` folder on purpose: the SDK would serve it instead of the conversation app's page.
+- **The `talk` extra pins `openai` to the version the conversation app needs.** Do not raise it without
+  raising the conversation app, and check hat recognition still works after any change.
+- **A voice is a `Speaker`** (`voice.py`): `synthesize(text, voice)` returns a WAV file, by absolute path,
+  and its length. How a hat sounds (`openai_voice`, `delivery`, `voice`) is set in `hats.json`, not in
+  code. A cloud voice is always wrapped in `FallbackSpeaker` on the robot, so a failed or slow service never
+  silences or stalls a demo. Tests use `httpx.MockTransport`; no test calls a real service.
+- **No route synthesizes arbitrary text.** The page may only fetch clips for lines the server itself
+  produced (`Runtime.speech`), so an unauthenticated server cannot be used to spend voice credits.
+- **API keys live in `.env` or the environment, never in the repo or in logs.** Key fields on `Settings`
+  use `repr=False`.
 - **Keep the platform structure**: the `reachy_mini_apps` entry point, `class TooManyHats(ReachyMiniApp)` in
   `too_many_hats/main.py`, the UI in `too_many_hats/static/` (the SDK serves that folder), the README front
   matter tags, and root `index.html` / `style.css`. Check with `reachy-mini-app-assistant check .`

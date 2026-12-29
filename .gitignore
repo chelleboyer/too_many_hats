@@ -2,6 +2,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 .env
+.hats_voice/
 *.sqlite3
 *.sqlite3-*
 .coverage
@@ -10,3 +11,4 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+*.log

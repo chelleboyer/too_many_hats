@@ -5,8 +5,19 @@
 
 const SESSION_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const MOVE_MS = 600;
-const GESTURE_MS = { nod: 1000, celebrate: 3400 }; // gestures are animations and take longer than a pose
-const DRAWN_HATS = ["crown", "pirate", "chef"];
+// Gestures are animations and take longer than a pose; the times match the keyframes in style.css.
+const GESTURE_MS = {
+  nod: 1000,
+  celebrate: 3400,
+  regal: 2300,
+  swagger: 2200,
+  flourish: 1300,
+  tip_hat: 1300,
+  inspect: 2100,
+  belly_laugh: 1700,
+  perk_up: 800,
+};
+const DRAWN_HATS = ["crown", "pirate", "chef", "cowboy", "graduation", "hardhat", "santa", "cap"];
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -14,6 +25,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const app = {
   session: "",
   modes: {},
+  voice: false,
   mode: "",
   threshold: 3,
   postures: [],
@@ -120,8 +132,25 @@ function renderStatus(status) {
   $("no-responsibilities").hidden = status.responsibilities.length > 0;
 }
 
-function speak(text, waitMs) {
-  if (!$("speak").checked || !("speechSynthesis" in window)) return sleep(waitMs);
+// Play the server's clip for a line; resolves false if it cannot be played, so the caller can fall back.
+function playClip(url, waitMs) {
+  return new Promise((resolve) => {
+    const clip = new Audio(url);
+    const timer = setTimeout(() => resolve(true), Math.max(waitMs * 3, 15000));
+    const done = (played) => {
+      clearTimeout(timer);
+      resolve(played);
+    };
+    clip.onended = () => done(true);
+    clip.onerror = () => done(false);
+    clip.play().catch(() => done(false));
+  });
+}
+
+async function speak(text, waitMs, clipUrl) {
+  if (!$("speak").checked) return sleep(waitMs);
+  if (app.voice && clipUrl && (await playClip(clipUrl, waitMs))) return undefined;
+  if (!("speechSynthesis" in window)) return sleep(waitMs);
   return new Promise((resolve) => {
     const utterance = new SpeechSynthesisUtterance(text);
     const timer = setTimeout(resolve, Math.max(waitMs * 3, 15000));
@@ -135,11 +164,11 @@ function speak(text, waitMs) {
   });
 }
 
-async function perform(action) {
+async function perform(action, clipUrl) {
   if (action.kind === "say") {
     const text = String(action.value);
     $("bubble").textContent = text;
-    await speak(text, Math.max(1200, 45 * text.length));
+    await speak(text, Math.max(1200, 45 * text.length), clipUrl);
   } else if (action.kind === "move") {
     const posture = String(action.value);
     setPosture(posture);
@@ -158,7 +187,8 @@ async function play(result) {
     renderMode(result.status.mode); // before the robot stands up, so the new hats are there to click
     wearHat("");
   }
-  for (const action of result.actions) await perform(action);
+  const clips = `api/sessions/${encodeURIComponent(app.session)}/speech/${encodeURIComponent(result.event_id)}`;
+  for (const [index, action] of result.actions.entries()) await perform(action, `${clips}/${index}`);
   renderStatus(result.status);
   if (result.message) $("note").textContent = result.message;
 }
@@ -240,6 +270,7 @@ async function start() {
   app.threshold = wardrobe.threshold;
   app.postures = wardrobe.postures;
   app.modes = wardrobe.modes;
+  app.voice = Boolean(wardrobe.voice);
   app.session = chooseSession(wardrobe.default_session);
   $("session-id").textContent = app.session;
 

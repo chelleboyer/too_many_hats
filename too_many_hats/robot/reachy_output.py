@@ -33,12 +33,18 @@ class ReachyOutput:
         mini: Any,
         speaker: Speaker | None,
         *,
+        voice: Callable[[], str] | None = None,
         head_pose: Callable[..., Any] | None = None,
         sleep: Callable[[float], Any] = time.sleep,
     ) -> None:
-        """Wrap a connected robot. `speaker=None` turns speech off; the other arguments are for tests."""
+        """Wrap a connected robot. `speaker=None` turns speech off.
+
+        `voice` returns the hat that is speaking, for speakers with a voice per hat; the other
+        arguments are for tests.
+        """
         self.mini = mini
         self.speaker = speaker
+        self._voice = voice or (lambda: "")
         self._head_pose = head_pose or _sdk_head_pose
         self._sleep = sleep
 
@@ -52,7 +58,7 @@ class ReachyOutput:
             self._goto(pose, posture)  # a keyframe skipped because the robot is busy does not stop the rest
 
     def _goto(self, pose: Pose, posture: str) -> None:
-        head = self._head_pose(pitch=pose.pitch, roll=pose.roll, degrees=True)
+        head = self._head_pose(pitch=pose.pitch, roll=pose.roll, yaw=pose.yaw, z=pose.lift, mm=True, degrees=True)
         for attempt in range(1, MOVE_ATTEMPTS + 1):
             try:
                 self.mini.goto_target(head=head, antennas=list(pose.antennas), duration=pose.duration)
@@ -71,7 +77,7 @@ class ReachyOutput:
         if self.speaker is None:
             log.info("Speech is off; would say: %s", text)
             return
-        path, seconds = self.speaker.synthesize(text)
+        path, seconds = self.speaker.synthesize(text, self._voice())
         self.mini.media.play_sound(str(path))  # returns at once, so wait out the clip ourselves
         self._sleep(seconds + SPEECH_TAIL)
 

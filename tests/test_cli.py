@@ -23,7 +23,7 @@ def test_the_terminal_app_plays_a_hat_and_reports_status(monkeypatch, capsys):
     type_lines(monkeypatch, ["crown", "status", "remove", "quit"])
     cli.main()
     out = capsys.readouterr().out
-    assert "[upright]\nI'm the Executive." in out
+    assert "[regal]\n[upright]\nI am the Executive!" in out
     assert "Persona: Executive\nResponsibilities: Strategic planning, Decision making, Delegation\nFatigue: 1" in out
     assert "Hat removed." in out
 

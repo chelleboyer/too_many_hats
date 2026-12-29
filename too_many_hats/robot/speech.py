@@ -1,27 +1,17 @@
 """Text to speech for the robot: turn a line into a WAV file the robot's speaker can play.
 
-Offline only. `Speaker` is the seam for swapping in a better voice later.
+This is the offline voice. The `Speaker` interface and the cloud voice are in `too_many_hats.voice`.
 """
 
-import wave
 import hashlib
 import tempfile
 import threading
-from typing import Protocol
 from pathlib import Path
 
-
-class Speaker(Protocol):
-    """Anything that can turn text into an audio file."""
-
-    def synthesize(self, text: str) -> tuple[Path, float]:
-        """Return the path of a WAV file saying `text`, and its length in seconds."""
+from too_many_hats.voice import Speaker, wav_seconds
 
 
-def wav_seconds(path: Path) -> float:
-    """Return the playing time of a WAV file."""
-    with wave.open(str(path), "rb") as clip:
-        return clip.getnframes() / float(clip.getframerate())
+__all__ = ["Pyttsx3Speaker", "Speaker", "wav_seconds"]
 
 
 class Pyttsx3Speaker:
@@ -32,8 +22,8 @@ class Pyttsx3Speaker:
         self.directory = directory or Path(tempfile.mkdtemp(prefix="too_many_hats_speech_"))
         self._lock = threading.Lock()
 
-    def synthesize(self, text: str) -> tuple[Path, float]:
-        """Return the cached clip for `text`, synthesizing it first if needed."""
+    def synthesize(self, text: str, voice: str = "") -> tuple[Path, float]:
+        """Return the cached clip for `text`, synthesizing it first if needed. There is one voice for every hat."""
         path = self.directory / f"{hashlib.sha1(text.encode('utf-8')).hexdigest()}.wav"
         with self._lock:
             if path.exists():

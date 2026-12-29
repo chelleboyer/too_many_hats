@@ -20,17 +20,32 @@ keywords = ["reachy-mini-app"]
 [project.optional-dependencies]
 llm = ["langchain", "langchain-openai"]
 dev = ["pytest>=9,<10", "pytest-cov", "httpx>=0.29,<1", "ruff", "mypy"]
+voice = ["httpx>=0.29,<1"]
 robot = ["reachy-mini>=1.16,<1.17", "pyttsx3>=2.99,<3", "httpx>=0.29,<1"]
 sim = ["reachy-mini[mujoco]>=1.16,<1.17"]
+# Hat Talk: the conversation app with a hat choosing the personality. Upgrade it and reachy-mini together.
+talk = [
+    "reachy-mini>=1.16,<1.17",
+    "reachy_mini_conversation_app @ git+https://github.com/pollen-robotics/reachy_mini_conversation_app@v1.3.1",
+    "langchain",
+    "langchain-openai",
+    # The conversation app pins this exact version. langchain-openai asks for a newer one but works with it
+    # (checked for the calls this package makes); install the talk extra last so this pin wins.
+    "openai==2.28.0",
+]
 
 [project.scripts]
 too-many-hats = "too_many_hats.cli:main"
 too-many-hats-web = "too_many_hats.web.app:main"
 too-many-hats-robot = "too_many_hats.main:main"
 too-many-hats-tags = "too_many_hats.robot.tags:main"
+too-many-hats-voice = "too_many_hats.voice:main"
+too-many-hats-spotter = "too_many_hats.main:spot"
+too-many-hats-talk = "too_many_hats.talk.app:main"
 
 [project.entry-points."reachy_mini_apps"]
 too_many_hats = "too_many_hats.main:TooManyHats"
+too_many_hats_talk = "too_many_hats.talk.app:HatTalk"
 
 [tool.setuptools]
 package-dir = { "" = "." }
@@ -53,7 +68,8 @@ markers = [
 ]
 
 [tool.coverage.run]
-omit = ["too_many_hats/main.py"] # needs the Reachy Mini SDK, which CI does not install
+# These need the Reachy Mini SDK (and talk/app.py the conversation app), which CI does not install.
+omit = ["too_many_hats/main.py", "too_many_hats/talk/app.py"]
 
 [tool.ruff]
 line-length = 119

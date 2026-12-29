@@ -16,8 +16,11 @@ from too_many_hats.keyword_simulator import InputEvent, run_simulator
 
 log = logging.getLogger(__name__)
 
-# Every ("move", x) the graph can emit. The last two are gestures: they play and end upright.
-POSTURES = ("upright", "head_tilt", "droop", "lower_head", "nod", "celebrate")
+# Every ("move", x) the graph can emit. The first four are resting postures; the rest are gestures,
+# which play and end upright.
+RESTING = ("upright", "head_tilt", "droop", "lower_head")
+GESTURES = ("nod", "celebrate", "regal", "swagger", "flourish", "tip_hat", "inspect", "belly_laugh", "perk_up")
+POSTURES = RESTING + GESTURES
 
 Dispatch = Callable[[InputEvent], str | None]
 Player = Callable[[list[Any]], None]

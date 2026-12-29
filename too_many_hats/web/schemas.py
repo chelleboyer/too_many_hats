@@ -68,6 +68,7 @@ class HatsOut(BaseModel):
 
     modes: dict[str, ModeOut]
     default_mode: str
+    voice: bool  # whether the server can supply spoken clips for the page to play
     threshold: int
     postures: list[str]
     default_session: str | None

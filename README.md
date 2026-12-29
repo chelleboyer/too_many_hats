@@ -55,11 +55,16 @@ too_many_hats/
   web/app.py            # REST + WebSocket API and the standalone web server
   web/schemas.py        # request and response shapes
   static/               # browser UI: index.html, app.js, style.css (no build step)
-  main.py               # the Reachy Mini app (the only module that needs the SDK)
+  voice.py              # the Speaker interface, the OpenAI and ElevenLabs voices, too-many-hats-voice
+  vision.py             # recognising a hat in a camera picture
+  personas.py           # switching the conversation app's personality from a hat
+  main.py               # the Reachy Mini app for the story, and too-many-hats-spotter
+  talk/app.py           # Hat Talk: the conversation app with a hat watcher
   robot/poses.py        # what each posture means on the real robot
   robot/speech.py       # offline text to speech
   robot/reachy_output.py  # actions -> robot motion and speech
   robot/nfc_input.py    # NFC reader -> hat events
+  robot/camera_input.py # camera pictures -> hat events
   robot/tags.py         # too-many-hats-tags: write and check hat tags
 tests/
 index.html  style.css   # landing page required by the Reachy Mini app platform
@@ -178,8 +183,11 @@ environment (editable, so edits apply on the next start):
 
 - Every start of the robot app clears the robot's session, so a demo never begins already tired. Its
   memory is in-process unless `HATS_DB` names a file.
-- Speech is the operating system's offline voice (`pyttsx3`), played through the robot's speaker.
-  `HATS_SPEECH=off` makes the robot move without speaking. On Linux `pyttsx3` needs `espeak` installed.
+- Speech is played through the robot's speaker. By default it is the operating system's offline voice
+  (`pyttsx3`; on Linux it needs `espeak` installed). See [A better voice](#a-better-voice) for ElevenLabs.
+  `HATS_SPEECH=off` makes the robot move without speaking.
+- While it speaks, the robot's head moves with its own voice (the SDK's audio-reactive wobble).
+- Each packaged hat has a gesture of its own; they are keyframes in `too_many_hats/robot/poses.py`.
 - Taking a hat off is silent: the robot does not react, but the browser shows the bare head.
 - Reset stands the robot back up. A hat still on the reader then counts as the first hat of the new story.
   Choosing a mode does the same.
@@ -213,8 +221,102 @@ it too. A variable already set in the terminal wins over the file.
 | `HATS_ROBOT_SESSION` | `robot` | id of the session the robot and the rehearsal devices use |
 | `HATS_DAEMON_URL` | `http://127.0.0.1:8000` | the Reachy Mini daemon, for NFC |
 | `HATS_SPEECH` | `robot` | `off` to move without speaking |
+| `HATS_VOICE` | `system` | `openai` or `elevenlabs` for a cloud voice |
+| `OPENAI_API_KEY` | unset | needed when `HATS_VOICE=openai` (and by an `openai:` model) |
+| `HATS_OPENAI_VOICE` | `ash` | the OpenAI voice for a hat that names none |
+| `ELEVENLABS_API_KEY` | unset | needed when `HATS_VOICE=elevenlabs` |
+| `HATS_VOICE_ID` | unset | the ElevenLabs voice to speak with; needed when `HATS_VOICE=elevenlabs` |
+| `HATS_VOICE_MODEL` | `eleven_flash_v2_5` | ElevenLabs model id; `eleven_v4` is slower and more expressive |
+| `HATS_VOICE_CACHE` | `.hats_voice` | folder where synthesized lines are kept |
+| `HATS_VOICE_TIMEOUT` | `8` | seconds to wait for the cloud voice before using the offline voice |
 | `HATS_NFC_INTERVAL` | `0.25` | seconds between NFC polls |
 | `HATS_NFC_ABSENT_POLLS` | `3` | empty polls in a row before a hat counts as removed |
+| `HATS_VISION_MODEL` | `openai:gpt-6-luna` | the LangChain model that looks at camera pictures |
+| `HATS_CAMERA_INTERVAL` | `1.0` | seconds between looks |
+| `HATS_CAMERA_CONFIRM` | `2` | matching looks in a row before a hat counts |
+| `HATS_CONVERSATION_URL` | `ws://127.0.0.1:7860/rpc` | where the conversation app takes commands (spotter only) |
+| `HATS_TALK_DIR` | `~/.too_many_hats/talk` | where Hat Talk keeps the conversation app's settings and personalities |
+
+## Hat Talk: talk to him in each hat's character
+
+Hat Talk is a second app in this package. It runs Reachy Mini's own conversation app, so you talk and the
+robot answers out loud, and it adds a hat watcher: the robot's camera is checked about once a second, and
+when it sees a hat the conversation switches to that hat's personality. The scripted three-hat story stays
+in `too-many-hats-robot`; only one of the two can drive the robot at a time.
+
+```bash
+pip install -e ".[dev,robot,voice]"
+pip install -e ".[talk]"          # last: it pins the OpenAI library version the conversation app needs
+too-many-hats-talk                # or the Hat Talk tile in Reachy Mini Control
+```
+
+Open http://127.0.0.1:7860 for the conversation app's own page. Hold a hat, or a picture of one on a
+phone, in front of the robot in good light. After two matching looks the personality changes, and it stays
+until another hat is shown.
+
+| Hat | Personality |
+|---|---|
+| crown | `queen_antennette` |
+| pirate | `captain_circuit` |
+| chef | `chef_bot_appetit` |
+| cap | `default` |
+| cowboy, graduation, hardhat, santa | made for the hat at start-up, as `hat_<name>` |
+
+- A hat names one of the conversation app's personalities with `"personality": "<name>"` in `hats.json`. A
+  hat without one gets a personality written from its `persona`, `style`, `delivery` and `greeting`; it is
+  rewritten at every start, so edit `hats.json`, not the copy in the app.
+- NFC hats need nothing from this package: the conversation app reads a tag whose text is `hf_<personality>`
+  and switches by itself.
+- The conversation itself uses the conversation app's own voice service and its settings (kept in
+  `~/.too_many_hats/talk`, or `HATS_TALK_DIR`). Recognising hats uses `OPENAI_API_KEY`.
+- Every look is one call to the vision model for as long as the app runs.
+- Tune with `HATS_CAMERA_INTERVAL`, `HATS_CAMERA_CONFIRM` and `HATS_VISION_MODEL`; `HATS_LOG_LEVEL=DEBUG`
+  shows every look and how long it took.
+
+`too-many-hats-spotter` is the hat watcher on its own, for use beside a conversation app that is already
+running (for example the stock one started from Reachy Mini Control).
+
+## A better voice
+
+The robot can speak with a cloud voice instead of the offline one. Put the settings in `.env`.
+
+**OpenAI** gives every hat its own character: the pirate hat growls like a pirate, the Santa hat is jolly.
+
+```
+OPENAI_API_KEY=...
+HATS_VOICE=openai
+```
+
+Each hat in `hats.json` has an `openai_voice` (which voice speaks) and a `delivery` (how it should sound, in
+plain words, such as "A gravelly pirate captain with a thick pirate accent"). Edit the `delivery` to change
+a character. A hat without them uses `HATS_OPENAI_VOICE` and a friendly-robot delivery.
+
+OpenAI has announced that the speech models this uses shut down on 2027-01-06. After that, switch to
+ElevenLabs (or the offline voice) by changing `HATS_VOICE`.
+
+**ElevenLabs** uses one voice, or one per hat (`"voice": "<voice id>"` in `hats.json`). The key needs the
+"text to speech" permission, and "voices read" for the `voices` command.
+
+```
+ELEVENLABS_API_KEY=...
+HATS_VOICE=elevenlabs
+HATS_VOICE_ID=<a voice id>
+```
+
+```bash
+too-many-hats-voice voices                    # the voices you can use, and which hat uses which
+too-many-hats-voice say "Arr!" --hat pirate   # make one clip and print where it is
+too-many-hats-voice warm                      # make every line the templates can say now
+```
+
+- Each line is synthesized once per voice and delivery and kept in `.hats_voice/`, so a repeated line costs
+  nothing and plays at once. Run `warm` before a demo: it makes every greeting and every line of the story
+  in every order of its hats, so only answers to questions still need the network.
+- If the service fails, is slow or runs out of credits, the robot uses the offline voice for that line, logs
+  one warning and tries the service again 30 seconds later. Nothing is skipped.
+- In the browser, tick **Speak aloud** to hear the same clips; if one cannot be played the page uses the
+  browser's own voice. The server only hands out clips for lines it spoke itself.
+- The web app alone needs `pip install -e ".[voice]"`; the `robot` extra already includes it.
 
 ## Using a language model
 
@@ -231,7 +333,8 @@ Another provider works the same way once its LangChain package is installed: the
 before the colon names the provider.
 
 If the model fails, times out or returns nothing, the template line is used and a warning is logged, so a
-demo never stalls. The finale is never written by the model. `too-many-hats-robot` and the dashboard tile
+demo never stalls. The finale, a persona hat's greeting and a story hat's `intro` are never written by the
+model, so with the packaged hats the model only answers questions, in each hat's `style`. `too-many-hats-robot` and the dashboard tile
 read `HATS_MODEL` the same way.
 
 ## HTTP API
@@ -241,9 +344,10 @@ A session id is any 1-64 characters from `A-Z a-z 0-9 _ -`. Sessions are created
 | Method and path | Body | Answer |
 |---|---|---|
 | `GET /healthz` | | `{"status": "ok"}` |
-| `GET /api/hats` | | `modes` (each with `title`, `rules` and `hats`), `default_mode`, `threshold`, `postures`, `default_session` |
+| `GET /api/hats` | | `modes` (each with `title`, `rules` and `hats`), `default_mode`, `voice` (whether clips are served), `threshold`, `postures`, `default_session` |
 | `GET /api/sessions/{sid}` | | the session's status, including its `mode` |
 | `POST /api/sessions/{sid}/events` | `{"kind": "hat_placed" \| "hat_removed" \| "question" \| "reset" \| "mode_selected", "value": "..."}` (a reset or a mode change answers with one `move` to `upright`) | a result: `event_id`, `actions` as `[{"kind", "value"}]`, `message`, `status`. `422` for an unknown mode, a hat that is not in the session's mode, an empty or over-500-character question, or a bad session id |
+| `GET /api/sessions/{sid}/speech/{event_id}/{index}` | | the WAV clip for that `say` action of a recent result (the last 64 with speech); `404` without a cloud voice or for anything else, `503` if the voice fails |
 | `WS /api/sessions/{sid}/ws` | | first a `{"type": "status"}` frame, then a `{"type": "result"}` frame for every event on that session, whoever sent it |
 
 ```bash
@@ -261,8 +365,15 @@ Add one entry to a mode's `hats` in `too_many_hats/hats.json`. In a `story` mode
 "visor": {"persona": "Facilities Manager", "capabilities": ["Building maintenance", "Safety compliance"]}
 ```
 
-In a `persona` mode a hat is a character. `gesture` is one of the postures (`upright`, `head_tilt`, `droop`,
-`lower_head`, `nod`, `celebrate`); `style` is optional and guides a language model's answers:
+The browser has drawings for the eight packaged hats; any other hat is drawn as a plain hat with its name.
+
+A story hat can also have a `gesture` (played before the posture that shows its fatigue), an `intro` (its
+own words for introducing itself, used exactly as written and never model-written) and a `style` (how a
+language model should answer questions in its character).
+
+In a `persona` mode a hat is a character. `gesture` is one of the postures: the resting ones (`upright`,
+`head_tilt`, `droop`, `lower_head`) or a gesture (`nod`, `celebrate`, `regal`, `swagger`, `flourish`,
+`tip_hat`, `inspect`, `belly_laugh`, `perk_up`). `style` is optional and guides a language model's answers:
 
 ```json
 "wizard": {"persona": "Wizard", "greeting": "Abracadabra!", "gesture": "nod", "style": "a kindly old wizard"}
@@ -285,7 +396,7 @@ that session (the robot), one event at a time per session.
 | Event | Path through the graph |
 |---|---|
 | Mode chosen | select_mode: memory cleared, one `move` to `upright` |
-| New hat, `story` mode | load_persona → update_workload → evaluate_fatigue → generate_response → (deliver_finale) |
+| New hat, `story` mode | load_persona → update_workload → evaluate_fatigue (the hat's gesture, then the fatigue posture) → generate_response → (deliver_finale) |
 | New hat, `persona` mode | activate_persona: the hat's gesture, then its greeting |
 | Same hat again, unknown hat, or another mode's hat | straight to END; state untouched |
 | Hat removed | remove_hat in a `story` mode; nothing in a `persona` mode |

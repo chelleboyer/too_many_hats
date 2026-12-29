@@ -9,7 +9,7 @@ from wardrobe import TEST_HATS, TEST_MODES
 
 from too_many_hats.hub import SessionHub
 from too_many_hats.graph import FINALE, build_graph
-from too_many_hats.adapters import POSTURES, OutputAdapter, make_player
+from too_many_hats.adapters import RESTING, GESTURES, POSTURES, OutputAdapter, make_player
 from too_many_hats.robot.poses import POSES
 from too_many_hats.robot.speech import Pyttsx3Speaker, wav_seconds
 from too_many_hats.robot.reachy_output import BUSY_WAIT, ReachyOutput
@@ -46,12 +46,14 @@ class FakeMini:
 class FakeSpeaker:
     def __init__(self, error=None):
         self.spoken = []
+        self.voices = []
         self.error = error
 
-    def synthesize(self, text):
+    def synthesize(self, text, voice=""):
         if self.error:
             raise self.error
         self.spoken.append(text)
+        self.voices.append(voice)
         return f"/clips/{len(self.spoken)}.wav", 2.0
 
 
@@ -68,11 +70,19 @@ def test_there_is_a_pose_for_every_posture():
 
 
 def test_resting_postures_are_one_keyframe_and_gestures_end_upright():
-    assert all(len(POSES[name]) == 1 for name in ("upright", "head_tilt", "droop", "lower_head"))
-    for gesture in ("nod", "celebrate"):
+    assert all(len(POSES[name]) == 1 for name in RESTING)
+    for gesture in GESTURES:
         assert len(POSES[gesture]) > 1
         last = POSES[gesture][-1]
-        assert (last.pitch, last.roll, last.antennas) == (0, 0, POSES["upright"][0].antennas)
+        assert (last.pitch, last.roll, last.yaw, last.lift) == (0, 0, 0, 0)
+        assert last.antennas == POSES["upright"][0].antennas
+
+
+def test_every_keyframe_stays_well_inside_what_the_head_can_do():
+    for poses in POSES.values():
+        for pose in poses:
+            assert abs(pose.pitch) <= 35 and abs(pose.roll) <= 20 and abs(pose.yaw) <= 30 and abs(pose.lift) <= 10
+            assert all(abs(angle) <= 2.5 for angle in pose.antennas)
 
 
 @pytest.mark.parametrize("posture", POSTURES)
@@ -81,7 +91,14 @@ def test_each_posture_is_one_goto_call_per_keyframe(posture):
     output.move(posture)
     assert mini.moves == [
         {
-            "head": {"pitch": pose.pitch, "roll": pose.roll, "degrees": True},
+            "head": {
+                "pitch": pose.pitch,
+                "roll": pose.roll,
+                "yaw": pose.yaw,
+                "z": pose.lift,
+                "mm": True,
+                "degrees": True,
+            },
             "antennas": list(pose.antennas),
             "duration": pose.duration,
         }
@@ -111,6 +128,15 @@ def test_say_plays_the_clip_and_waits_for_it():
     assert speaker.spoken == ["hello"]
     assert mini.media.played == ["/clips/1.wav"]
     assert slept == [2.2]
+
+
+def test_say_uses_the_voice_of_the_hat_that_is_speaking():
+    speaker, hat = FakeSpeaker(), ["santa"]
+    output = ReachyOutput(FakeMini(), speaker, voice=lambda: hat[0], sleep=lambda seconds: None)
+    output.say("Ho, ho, ho!")
+    hat[0] = ""
+    output.say("Just me.")
+    assert speaker.voices == ["santa", ""]
 
 
 def test_say_with_speech_off_only_logs(caplog):

@@ -9,7 +9,7 @@ import re
 import logging
 from typing import Any
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import field, dataclass
 from collections.abc import Mapping
 
 
@@ -101,8 +101,20 @@ class Settings:
     robot_session: str = "robot"
     daemon_url: str = "http://127.0.0.1:8000"
     speech: str = "robot"
+    voice: str = "system"
+    openai_key: str | None = field(default=None, repr=False)  # keys are never printed with the settings
+    openai_voice: str = "ash"
+    elevenlabs_key: str | None = field(default=None, repr=False)
+    voice_id: str | None = None
+    voice_model: str = "eleven_flash_v2_5"
+    voice_cache: str = ".hats_voice"
+    voice_timeout: float = 8.0
     nfc_interval: float = 0.25
     nfc_absent_polls: int = 3
+    vision_model: str = "openai:gpt-6-luna"
+    camera_interval: float = 1.0
+    camera_confirm: int = 2
+    conversation_url: str = "ws://127.0.0.1:7860/rpc"
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None, *, robot: bool = False) -> "Settings":
@@ -135,6 +147,21 @@ class Settings:
         if not daemon_url.startswith(("http://", "https://")):
             raise ValueError(f"HATS_DAEMON_URL must start with http:// or https://, got {daemon_url!r}")
 
+        conversation_url = environ.get("HATS_CONVERSATION_URL", "").strip() or "ws://127.0.0.1:7860/rpc"
+        if not conversation_url.startswith(("ws://", "wss://")):
+            raise ValueError(f"HATS_CONVERSATION_URL must start with ws:// or wss://, got {conversation_url!r}")
+
+        voice = _choice(environ, "HATS_VOICE", "system", ("system", "openai", "elevenlabs"))
+        openai_key = environ.get("OPENAI_API_KEY", "").strip() or None
+        if voice == "openai" and openai_key is None:
+            raise ValueError("HATS_VOICE=openai needs OPENAI_API_KEY")
+        elevenlabs_key = environ.get("ELEVENLABS_API_KEY", "").strip() or None
+        voice_id = environ.get("HATS_VOICE_ID", "").strip() or None
+        if voice == "elevenlabs" and elevenlabs_key is None:
+            raise ValueError("HATS_VOICE=elevenlabs needs ELEVENLABS_API_KEY")
+        if voice == "elevenlabs" and voice_id is None:
+            raise ValueError("HATS_VOICE=elevenlabs needs HATS_VOICE_ID (list yours with: too-many-hats-voice voices)")
+
         return cls(
             threshold=_integer(environ, "HATS_THRESHOLD", 3, 1),
             mode=mode,
@@ -149,8 +176,20 @@ class Settings:
             robot_session=robot_session,
             daemon_url=daemon_url,
             speech=_choice(environ, "HATS_SPEECH", "robot", ("robot", "off")),
+            voice=voice,
+            openai_key=openai_key,
+            openai_voice=environ.get("HATS_OPENAI_VOICE", "").strip().casefold() or "ash",
+            elevenlabs_key=elevenlabs_key,
+            voice_id=voice_id,
+            voice_model=environ.get("HATS_VOICE_MODEL", "").strip() or "eleven_flash_v2_5",
+            voice_cache=environ.get("HATS_VOICE_CACHE", "").strip() or ".hats_voice",
+            voice_timeout=_positive(environ, "HATS_VOICE_TIMEOUT", 8.0),
             nfc_interval=_positive(environ, "HATS_NFC_INTERVAL", 0.25),
             nfc_absent_polls=_integer(environ, "HATS_NFC_ABSENT_POLLS", 3, 1),
+            vision_model=environ.get("HATS_VISION_MODEL", "").strip() or "openai:gpt-6-luna",
+            camera_interval=_positive(environ, "HATS_CAMERA_INTERVAL", 1.0),
+            camera_confirm=_integer(environ, "HATS_CAMERA_CONFIRM", 2, 1),
+            conversation_url=conversation_url,
         )
 
 

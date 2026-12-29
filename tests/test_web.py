@@ -65,6 +65,7 @@ def test_hats_lists_the_wardrobe(client):
     del body["modes"]
     assert body == {
         "default_mode": "story",
+        "voice": False,
         "threshold": 3,
         "postures": list(POSTURES),
         "default_session": None,

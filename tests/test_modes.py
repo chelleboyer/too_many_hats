@@ -224,7 +224,7 @@ def test_the_terminal_app_takes_hats_of_every_mode(monkeypatch, capsys):
         monkeypatch.delenv(name, raising=False)
     cli.main()
     out = capsys.readouterr().out
-    assert "Mode changed." in out and "[nod]\nHo, ho, ho!" in out and "Persona: Santa" in out
+    assert "Mode changed." in out and "[belly_laugh]\nHo, ho, ho!" in out and "Persona: Santa" in out
 
 
 # The hub

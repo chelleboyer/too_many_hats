@@ -16,7 +16,11 @@ from too_many_hats.adapters import POSTURES
 
 RESERVED = frozenset({"remove", "status", "reset", "quit", "ask", "mode"})
 RULES = ("story", "persona")  # story: jobs pile up to a finale; persona: each hat is a character
-OPTIONAL_TEXT = ("look", "style", "voice")
+# look: what the camera should see. style: how a model should answer. voice: an ElevenLabs voice id.
+# openai_voice and delivery: which OpenAI voice speaks, and how it should sound.
+# intro: a story hat's own way of introducing itself, used word for word.
+# personality: the conversation app's personality this hat switches on (see personas.py).
+OPTIONAL_TEXT = ("look", "style", "voice", "openai_voice", "delivery", "intro", "personality")
 HATS_FILE = Path(__file__).parent / "hats.json"
 
 Hats = dict[str, dict[str, Any]]
@@ -63,6 +67,8 @@ def validate_hats(hats: Any, rules: str = "story") -> Hats:
             caps = hat.get("capabilities")
             if not isinstance(caps, list) or not caps or not all(_is_text(c) for c in caps):
                 raise ValueError(f"hat {name!r}: capabilities must be a non-empty list of non-blank strings")
+            if "gesture" in hat and hat["gesture"] not in POSTURES:
+                raise ValueError(f"hat {name!r}: gesture must be one of {', '.join(POSTURES)}")
         else:
             if not _is_text(hat.get("greeting")):
                 raise ValueError(f"hat {name!r}: greeting must be a non-blank string")
