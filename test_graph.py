@@ -17,7 +17,7 @@ TEST_HATS = {
     "pirate": {"persona": "Finance Manager", "capabilities": ["Budget management", "Cost control"]},
     "chef": {"persona": "Project Manager", "capabilities": ["Resource allocation", "Deadline management"]},
 }
-RESERVED = {"remove", "status", "reset", "quit", "ask"}
+RESERVED = {"remove", "status", "eval", "reset", "quit", "ask"}
 
 MEMORY = ("active_hat", "active_persona", "capabilities", "responsibilities",
           "hat_history", "switch_count", "fatigue_level", "finale_delivered")
