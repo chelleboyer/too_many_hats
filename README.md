@@ -52,6 +52,7 @@ too_many_hats/
   controller.py         # routes an input event to the graph
   hub.py                # SessionHub: the one path every event takes
   cli.py                # terminal app
+  evaluate.py           # the terminal app's `eval` command: raven-1 judges the session
   web/app.py            # REST + WebSocket API and the standalone web server
   web/schemas.py        # request and response shapes
   static/               # browser UI: index.html, app.js, style.css (no build step)
@@ -101,10 +102,27 @@ do not trust.
 ## Run in the terminal
 
 ```bash
-too-many-hats     # <hat> | remove | status | reset | quit | ask <question> | mode <name>
+too-many-hats     # <hat> | remove | status | eval | reset | quit | ask <question> | mode <name>
 ```
 
 One in-memory session; nothing is saved.
+
+### Evaluate a session
+
+```bash
+OPENROUTER_API_KEY=sk-or-... too-many-hats   # then type `eval` at any point
+```
+
+`eval` sends the current session (every hat, question and reply since the last `reset` or `mode`) to
+[raven-1](https://docs.langchain.com/langsmith/trajectory-model-openrouter) through OpenRouter and prints
+one line per question: the answer (a probability for yes/no questions, a level for `fatigue_arc`) and the
+passage it rests on. The questions live in `QUESTIONS` in `too_many_hats/evaluate.py`; a `persona` mode is
+only asked the ones that do not depend on jobs, fatigue or the finale. Nothing is sent unless you type
+`eval`, and the key can live in `.env`. It is a terminal command only: the web and robot apps do not
+evaluate.
+
+Template mode is deterministic, so it tells you whether raven-1 is right. The answers get interesting with
+`HATS_MODEL` set.
 
 ## Rehearsal mode
 
@@ -226,6 +244,7 @@ it too. A variable already set in the terminal wins over the file.
 | `HATS_OPENAI_VOICE` | `ash` | the OpenAI voice for a hat that names none |
 | `ELEVENLABS_API_KEY` | unset | needed when `HATS_VOICE=elevenlabs` |
 | `HATS_VOICE_ID` | unset | the ElevenLabs voice to speak with; needed when `HATS_VOICE=elevenlabs` |
+| `OPENROUTER_API_KEY` | unset | enables `eval` in the terminal app |
 | `HATS_VOICE_MODEL` | `eleven_flash_v2_5` | ElevenLabs model id; `eleven_v4` is slower and more expressive |
 | `HATS_VOICE_CACHE` | `.hats_voice` | folder where synthesized lines are kept |
 | `HATS_VOICE_TIMEOUT` | `8` | seconds to wait for the cloud voice before using the offline voice |
@@ -382,7 +401,7 @@ In a `persona` mode a hat is a character. `gesture` is one of the postures: the 
 That's it: the browser draws a generic hat with the name on it, and `too-many-hats-tags write wizard`
 prepares its tag. A new mode is a new top-level entry with a `title`, `rules` (`story` or `persona`) and
 `hats`. Mode and hat names must be a single lowercase word and not a simulator command (`remove`, `status`,
-`reset`, `quit`, `ask`, `mode`), and a hat name may be used by one mode only; the app refuses to start
+`eval`, `reset`, `quit`, `ask`, `mode`), and a hat name may be used by one mode only; the app refuses to start
 otherwise and says which mode and hat are wrong. In a `story` mode the finale still fires at
 `HATS_THRESHOLD`, however many hats exist.
 

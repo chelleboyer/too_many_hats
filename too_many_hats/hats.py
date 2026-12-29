@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from too_many_hats.adapters import POSTURES
 
 
-RESERVED = frozenset({"remove", "status", "reset", "quit", "ask", "mode"})
+RESERVED = frozenset({"remove", "status", "eval", "reset", "quit", "ask", "mode"})
 RULES = ("story", "persona")  # story: jobs pile up to a finale; persona: each hat is a character
 # look: what the camera should see. style: how a model should answer. voice: an ElevenLabs voice id.
 # openai_voice and delivery: which OpenAI voice speaks, and how it should sound.

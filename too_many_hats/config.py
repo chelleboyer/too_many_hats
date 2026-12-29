@@ -105,6 +105,7 @@ class Settings:
     openai_key: str | None = field(default=None, repr=False)  # keys are never printed with the settings
     openai_voice: str = "ash"
     elevenlabs_key: str | None = field(default=None, repr=False)
+    openrouter_key: str | None = field(default=None, repr=False)  # the terminal app's `eval` command
     voice_id: str | None = None
     voice_model: str = "eleven_flash_v2_5"
     voice_cache: str = ".hats_voice"
@@ -180,6 +181,7 @@ class Settings:
             openai_key=openai_key,
             openai_voice=environ.get("HATS_OPENAI_VOICE", "").strip().casefold() or "ash",
             elevenlabs_key=elevenlabs_key,
+            openrouter_key=environ.get("OPENROUTER_API_KEY", "").strip() or None,
             voice_id=voice_id,
             voice_model=environ.get("HATS_VOICE_MODEL", "").strip() or "eleven_flash_v2_5",
             voice_cache=environ.get("HATS_VOICE_CACHE", "").strip() or ".hats_voice",

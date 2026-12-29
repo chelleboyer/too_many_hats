@@ -36,6 +36,7 @@ class Session:
         ("remove", "hat_removed", ""),
         ("STATUS", "status", ""),
         ("reset", "reset", ""),
+        ("eval", "eval", ""),
         ("quit", "quit", ""),
         ("ask What are your priorities?", "question", "What are your priorities?"),
         ("ASK   keep My Case", "question", "keep My Case"),

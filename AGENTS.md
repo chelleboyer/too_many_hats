@@ -47,6 +47,9 @@ robot with NFC-tagged hats. Read `README.md` for the layout and how to run each 
   silences or stalls a demo. Tests use `httpx.MockTransport`; no test calls a real service.
 - **No route synthesizes arbitrary text.** The page may only fetch clips for lines the server itself
   produced (`Runtime.speech`), so an unauthenticated server cannot be used to spend voice credits.
+- **`eval` is the terminal app's only.** The controller keeps the session's log but never judges it
+  itself: `cli.py` passes in the judge (`evaluate.py`, standard library only). Nothing is sent to raven-1
+  until someone types `eval`, and never without `OPENROUTER_API_KEY`. No test calls the real service.
 - **API keys live in `.env` or the environment, never in the repo or in logs.** Key fields on `Settings`
   use `repr=False`.
 - **Keep the platform structure**: the `reachy_mini_apps` entry point, `class TooManyHats(ReachyMiniApp)` in

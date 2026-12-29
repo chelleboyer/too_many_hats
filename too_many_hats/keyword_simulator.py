@@ -11,7 +11,9 @@ from collections.abc import Callable, Collection
 class InputEvent(TypedDict):
     """One normalized input, whatever device produced it."""
 
-    kind: Literal["hat_placed", "hat_removed", "question", "mode_selected", "status", "reset", "quit", "invalid"]
+    kind: Literal[
+        "hat_placed", "hat_removed", "question", "mode_selected", "status", "eval", "reset", "quit", "invalid"
+    ]
     value: str
 
 
@@ -25,6 +27,8 @@ def parse_keyword(raw: str, hats: Collection[str]) -> InputEvent:
         return {"kind": "hat_removed", "value": ""}
     if keyword == "status":
         return {"kind": "status", "value": ""}
+    if keyword == "eval":
+        return {"kind": "eval", "value": ""}
     if keyword == "reset":
         return {"kind": "reset", "value": ""}
     if keyword == "quit":
@@ -38,7 +42,7 @@ def parse_keyword(raw: str, hats: Collection[str]) -> InputEvent:
 
 def run_simulator(dispatch: Callable[[InputEvent], str | None], hats: Collection[str]) -> None:
     """Read commands from the keyboard and dispatch them until `quit` or end of input."""
-    print(f"{' | '.join(hats)} | remove | status | reset | quit")
+    print(f"{' | '.join(hats)} | remove | status | eval | reset | quit")
     print("Use ask <question> to talk to the active persona, mode <name> to change demo.")
     while True:
         try:
