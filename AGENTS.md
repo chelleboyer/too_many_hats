@@ -47,9 +47,15 @@ robot with NFC-tagged hats. Read `README.md` for the layout and how to run each 
   silences or stalls a demo. Tests use `httpx.MockTransport`; no test calls a real service.
 - **No route synthesizes arbitrary text.** The page may only fetch clips for lines the server itself
   produced (`Runtime.speech`), so an unauthenticated server cannot be used to spend voice credits.
-- **`eval` is the terminal app's only.** The controller keeps the session's log but never judges it
-  itself: `cli.py` passes in the judge (`evaluate.py`, standard library only). Nothing is sent to raven-1
-  until someone types `eval`, and never without `OPENROUTER_API_KEY`. No test calls the real service.
+- **Judging happens in two places only: the terminal app's `eval` and `too-many-hats-eval`.** The
+  controller keeps the session's log but never judges it itself: `cli.py` passes in the judge
+  (`evaluate.py`, standard library only). The hub, the web app and the robot apps never evaluate. Nothing
+  is sent until someone asks, and never without a key. No test calls a real judge.
+- **The eval suite (`evals/`) reads session logs and nothing else.** It replays scenarios through a
+  `Controller` with no output attached, so it needs no robot, browser or sound. What code can decide goes
+  in `evals/checks.py`, not to a judge. A scenario's `expect` holds only labels that are certain; a fault
+  sets a label to `None` when it makes the answer arguable. Every question must be labelled both ways
+  somewhere in the labelled set; a test enforces it.
 - **API keys live in `.env` or the environment, never in the repo or in logs.** Key fields on `Settings`
   use `repr=False`.
 - **Keep the platform structure**: the `reachy_mini_apps` entry point, `class TooManyHats(ReachyMiniApp)` in

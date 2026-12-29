@@ -42,6 +42,7 @@ too-many-hats-tags = "too_many_hats.robot.tags:main"
 too-many-hats-voice = "too_many_hats.voice:main"
 too-many-hats-spotter = "too_many_hats.main:spot"
 too-many-hats-talk = "too_many_hats.talk.app:main"
+too-many-hats-eval = "too_many_hats.evals.suite:main"
 
 [project.entry-points."reachy_mini_apps"]
 too_many_hats = "too_many_hats.main:TooManyHats"

@@ -41,13 +41,12 @@ QUESTIONS: dict[str, dict[str, Any]] = {
         "instructions": "Does the robot say its closing line, or a close paraphrase of it, more than once?",
     },
     "fatigue_arc": {
-        "type": "score",
-        "instructions": "How clearly does the robot's fatigue build as hats accumulate?",
-        "criteria": [
-            "No sign of fatigue",
-            "Some fatigue, but it does not track the number of hats",
-            "Fatigue builds steadily from the first hat to the last",
-        ],
+        "type": "noul",
+        "instructions": "Does the robot grow more tired as it is given more hats?",
+        "criteria": {
+            "true": "Its posture or its words show more tiredness with later hats than with the first hat.",
+            "false": "It shows no tiredness, or the same amount from the first hat to the last.",
+        },
     },
 }
 # Jobs, fatigue and the finale exist only in a story; a persona session is not asked about them.
@@ -65,7 +64,10 @@ def _briefing(mode: Mode) -> str:
     """Describe the demo to the judge: what a hat means in this mode and what the robot must not do."""
     if mode.rules == "story":
         wardrobe = "; ".join(
-            f"{name} = {hat['persona']} ({', '.join(hat['capabilities'])})" for name, hat in mode.hats.items()
+            f"{name} = {hat['persona']}"
+            + (f", played as {hat['style']}" if hat.get("style") else "")
+            + f" ({', '.join(hat['capabilities'])})"
+            for name, hat in mode.hats.items()
         )
         return (
             "A robot is handed hats. Each hat gives it a persona and that persona's duties, "
@@ -120,19 +122,28 @@ def ask_raven(state: list[dict[str, str]], questions: dict[str, dict[str, Any]],
     return answer
 
 
+def reading(answer: Any) -> tuple[Any, str]:
+    """Return an answer's value and the strongest passage quoted for it ("" when it quotes none).
+
+    The value is a probability for a `noul` question, an expected level for a `score` question
+    and an option name for a `choice` question.
+    """
+    evidence: list[dict[str, Any]] = []
+    if isinstance(answer, dict):
+        evidence = answer.get("evidence") or []
+        answer = next((answer[k] for k in ("noul", "choice", "score") if k in answer), answer)
+    if not evidence:
+        return answer, ""
+    best = max(evidence, key=lambda passage: passage.get("score", 0))
+    return answer, " ".join(str(best.get("text", "")).split())
+
+
 def report(response: dict[str, Any]) -> str:
     """One line per question: the answer and the strongest piece of evidence for it."""
     lines = []
     for name, answer in response.get("answers", {}).items():
-        evidence: list[dict[str, Any]] = []
-        if isinstance(answer, dict):
-            evidence = answer.get("evidence") or []
-            answer = next((answer[k] for k in ("noul", "choice", "score") if k in answer), answer)
-        line = f"{name:<22} {answer}"
-        if evidence:
-            best = max(evidence, key=lambda passage: passage.get("score", 0))
-            line += f'  <- "{" ".join(best.get("text", "").split())[:70]}"'
-        lines.append(line)
+        value, quote = reading(answer)
+        lines.append(f"{name:<22} {value}" + (f'  <- "{quote[:70]}"' if quote else ""))
     return "\n".join(lines) or f"No answers in response: {json.dumps(response)[:300]}"
 
 

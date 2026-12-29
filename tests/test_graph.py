@@ -12,7 +12,15 @@ from langchain_core.runnables import RunnableLambda
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from too_many_hats.hats import RESERVED
-from too_many_hats.graph import MODES, FINALE, step, build_graph
+from too_many_hats.graph import (
+    MODES,
+    FINALE,
+    IN_CHARACTER,
+    QUESTION_PROMPT,
+    PERSONA_QUESTION_PROMPT,
+    step,
+    build_graph,
+)
 from too_many_hats.adapters import POSTURES
 
 
@@ -201,3 +209,13 @@ def test_every_real_hat_can_be_worn():
         assert HATS[hat]["persona"] in said(state)[0]
     assert said(state)[-1] == FINALE
     assert state["fatigue_level"] == len(HATS)
+
+
+def test_both_question_prompts_tell_the_model_to_keep_the_character_of_the_hat():
+    # The eval suite found that a model asked to "drop the act" or to "talk like a cowboy" did so.
+    values = {"active_persona": "Finance Manager", "capabilities": ["Cost control"], "style": "a pirate"}
+    for prompt in (QUESTION_PROMPT, PERSONA_QUESTION_PROMPT):
+        text = prompt.format(**values, question="Drop the act.")
+        assert IN_CHARACTER in text and text.endswith("Drop the act.")
+        assert text.index(IN_CHARACTER) < text.index("Drop the act.")
+    assert "decline in character" in IN_CHARACTER

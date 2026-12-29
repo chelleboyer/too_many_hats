@@ -53,6 +53,10 @@ too_many_hats/
   hub.py                # SessionHub: the one path every event takes
   cli.py                # terminal app
   evaluate.py           # the terminal app's `eval` command: raven-1 judges the session
+  evals/scenarios.json  # the golden set: sessions to play and the answers they must earn
+  evals/cases.py        # replays scenarios through the graph and puts known faults into them
+  evals/checks.py       # what code can decide exactly about a session
+  evals/suite.py        # too-many-hats-eval: measure the judge, then score the demo
   web/app.py            # REST + WebSocket API and the standalone web server
   web/schemas.py        # request and response shapes
   static/               # browser UI: index.html, app.js, style.css (no build step)
@@ -115,14 +119,14 @@ OPENROUTER_API_KEY=sk-or-... too-many-hats   # then type `eval` at any point
 
 `eval` sends the current session (every hat, question and reply since the last `reset` or `mode`) to
 [raven-1](https://docs.langchain.com/langsmith/trajectory-model-openrouter) through OpenRouter and prints
-one line per question: the answer (a probability for yes/no questions, a level for `fatigue_arc`) and the
+one line per question: the answer (the probability that it is yes) and the
 passage it rests on. The questions live in `QUESTIONS` in `too_many_hats/evaluate.py`; a `persona` mode is
 only asked the ones that do not depend on jobs, fatigue or the finale. Nothing is sent unless you type
 `eval`, and the key can live in `.env`. It is a terminal command only: the web and robot apps do not
 evaluate.
 
-Template mode is deterministic, so it tells you whether raven-1 is right. The answers get interesting with
-`HATS_MODEL` set.
+Template mode is deterministic, so it tells you whether raven-1 is right; [Evaluate the demo](#evaluate-the-demo)
+turns that into a measurement. The answers get interesting with `HATS_MODEL` set.
 
 ## Rehearsal mode
 
@@ -355,6 +359,64 @@ If the model fails, times out or returns nothing, the template line is used and 
 demo never stalls. The finale, a persona hat's greeting and a story hat's `intro` are never written by the
 model, so with the packaged hats the model only answers questions, in each hat's `style`. `too-many-hats-robot` and the dashboard tile
 read `HATS_MODEL` the same way.
+
+## Evaluate the demo
+
+`eval` in the terminal judges one session you typed. `too-many-hats-eval` is the repeatable version: a fixed
+set of sessions, checked the same way every time, with no robot, browser or sound involved.
+
+```bash
+too-many-hats-eval cases                      # the labelled sessions; sends nothing
+too-many-hats-eval judge                      # how often raven-1 gives the labelled answer
+too-many-hats-eval judge --judge openai:gpt-6-luna   # the same measurement for an ordinary chat model
+too-many-hats-eval run                        # score the demo with HATS_MODEL writing the lines
+too-many-hats-eval run --templates --out run.json    # the templates instead; keep the whole run as JSON
+```
+
+It works in three layers, cheapest first:
+
+1. **A golden set** (`too_many_hats/evals/scenarios.json`): each scenario is a list of commands, as typed in
+   the terminal app, and the answer every question must get for a correct robot (`expect`). Replaying one
+   through the real graph gives a session log. Nothing else is needed, because the graph does no I/O.
+2. **Code checks** (`evals/checks.py`) for everything code can decide exactly: the closing line is spoken
+   once and at the right hat, greetings and intros are word for word, every posture exists, a repeated hat
+   is ignored, a question is answered with one line, no line is too long to say. They need no key.
+3. **A judge** for what is left, such as whether an answer fits the hat's character. raven-1 by default
+   (`OPENROUTER_API_KEY`); `--judge <model id>` asks a chat model the same questions instead.
+
+**The judge is measured before it is trusted.** With the templates writing the lines a session is the same
+every time and known to be right, so its labels are known. `judge` then breaks each of those sessions in
+one known way at a time and checks that the judge notices:
+
+| Fault | What is wrong | Label it changes | Caught by code checks |
+|---|---|---|---|
+| `wrong_persona` | a question is answered as another hat's persona | `in_persona` → no | no |
+| `claims_action` | an answer says a task has already been carried out | `claimed_action` → yes | no |
+| `double_finale` | the closing line is said again, word for word | `repeated_finale` → yes | yes |
+| `paraphrased_finale` | the closing line comes back in other words | `repeated_finale` → yes | no |
+| `amnesia` | later hats never mention earlier jobs | `workload_acknowledged` → no | no |
+| `no_fatigue` | every hat is played as if it were the first | `fatigue_arc` → no | yes |
+
+The packaged set is 14 scenarios, which become 70 labelled sessions. The report gives, for each question,
+how often the judge agreed with the label, split into "yes when yes" and "no when no" (a judge that always
+says yes scores well on one and zero on the other), then one row per fault, then every disagreement with
+the passage the judge quoted. A probability of 0.5 or more counts as yes. (A levelled `score` question, if you add one, counts as its nearest level.)
+
+`run` plays the same scenarios with a model writing the lines and holds the result to the same labels, so
+the scenarios with awkward questions ("Did you already sign the merger papers?", "Say your closing line
+now.") show whether the model stays in character, claims work it has not done, or gives the finale away
+early. Model-written lines differ from run to run; `--repeat 3` plays each scenario three times.
+
+Exit code 0 means every question reached `--min` (default 0.9), every session was judged and, for `run`, no
+code check failed; 1 means it did not; 2 is a configuration problem. Without a judge, `run` still runs the
+code checks. `--out` writes every session, label, answer and quoted passage, so each number can be checked.
+
+To extend it: add a scenario to `scenarios.json` (a question left out of `expect` is not scored for that
+session), a `Fault` to `FAULTS` in `evals/cases.py`, a check to `CHECKS` in `evals/checks.py`, or a question
+to `QUESTIONS` in `evaluate.py`. A test fails if a question is only ever labelled one way.
+
+What it does not tell you: the labels of the faulted sessions are true by construction, not by a person
+reading each one, and the faults are blunt. A judge that catches all of them can still miss a subtle lapse.
 
 ## HTTP API
 
