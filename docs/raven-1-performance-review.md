@@ -8,6 +8,8 @@ Too Many Hats is a small robot demo with an office problem. Put a crown on my Re
 
 By the chef hat it is running projects too. Its head drops and it says, "Now I know what Todd feels like."
 
+Todd is my boss. The joke only lands if you know where I work, so you will have to take it on trust that it is funny.
+
 The logic is a LangGraph state machine with 50 tests behind it. They prove the right persona loads, the workload accumulates, and the finale fires exactly once.
 
 They prove nothing about what the robot says once a language model writes its lines. The prompts tell the model not to claim it did any real work and not to deliver the finale itself. Nothing checks whether it listens.
