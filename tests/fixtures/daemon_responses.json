@@ -1,0 +1,60 @@
+{
+  "_note": "Captured 2026-12-20 from reachy-mini 1.16.0 started as: reachy-mini-daemon --mockup-sim --no-nfc --no-media --headless --fastapi-port 8011. Use the nfc_tag_empty object as the fixture for the 'no tag' case. nfc_tag_present_example was NOT captured (no reader); it is built from the NfcTag model in reachy_mini/nfc/reader.py:98-112 and shows the fields the adapter reads.",
+  "GET /api/nfc/tag": {
+    "nfc_tag_empty": {
+      "present": false,
+      "uid": null,
+      "model": null,
+      "records": [],
+      "content": null,
+      "blank": false,
+      "readable": false,
+      "writable": false,
+      "capacity": null,
+      "raw_hex": null,
+      "error": null,
+      "last_read_at": null
+    },
+    "nfc_tag_present_example": {
+      "present": true,
+      "uid": "04A1B2C3D4E5F6",
+      "model": "NTAG215",
+      "records": [{"kind": "text", "value": "crown", "type_name": null, "data_hex": null}],
+      "content": "crown",
+      "blank": false,
+      "readable": true,
+      "writable": true,
+      "capacity": 496,
+      "raw_hex": null,
+      "error": null,
+      "last_read_at": "2026-12-20T09:00:00"
+    }
+  },
+  "GET /api/nfc/status": {
+    "reader_disabled": {
+      "connected": false,
+      "enabled": false,
+      "chip_detected": false,
+      "driver_available": true,
+      "port": null,
+      "board_version": null,
+      "chip_version": null,
+      "error": "NFC reader disabled",
+      "error_code": "DISABLED",
+      "last_seen_at": null,
+      "setting_saved": null
+    }
+  },
+  "GET /api/daemon/status (truncated)": {
+    "type": "daemon_status",
+    "robot_name": "reachy_mini",
+    "state": "running",
+    "simulation_enabled": false,
+    "mockup_sim_enabled": true,
+    "no_media": true,
+    "version": "1.16.0"
+  },
+  "POST /api/nfc/write": {
+    "_note": "Not exercised. Request body is {\"text\": \"crown\"} (exactly one of text or uri). Response model NfcWriteResult: {\"success\": bool, \"error\": code or null, \"detail\": str or null}. Error codes: NO_TAG, TOO_LONG, LOCKED, UNKNOWN_TAG, WRITE_REFUSED, WRITE_ERROR, COLLISION, NOT_CONNECTED, LINK_LOST, BUSY, DRIVER_MISSING. HTTP 503 when the reader is off or absent."
+  }
+}

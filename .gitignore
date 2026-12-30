@@ -2,3 +2,15 @@ __pycache__/
 .pytest_cache/
 .venv/
 .env
+.env.*
+!.env.example
+.hats_voice/
+*.sqlite3
+*.sqlite3-*
+.coverage
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+*.log
