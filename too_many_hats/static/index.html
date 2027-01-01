@@ -8,7 +8,10 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Too Many Hats</h1>
+    <div class="title">
+      <h1>Too Many Hats</h1>
+      <p class="tagline">A tangible UI for agent personas</p>
+    </div>
     <div class="topbar-right">
       <span class="session">session <code id="session-id"></code></span>
       <span id="connection" class="connection reconnecting">connecting</span>
@@ -22,7 +25,10 @@
 
   <main class="layout">
     <section class="stage" aria-label="Robot">
-      <div id="bubble" class="bubble" aria-live="polite"></div>
+      <div class="bubble-wrap">
+        <span class="bubble-label">Reachy says</span>
+        <div id="bubble" class="bubble" aria-live="polite"></div>
+      </div>
 
       <svg id="robot" class="robot posture-upright" viewBox="0 0 320 360" role="img" aria-label="Reachy Mini">
         <ellipse class="shadow" cx="160" cy="336" rx="96" ry="10"/>
@@ -124,6 +130,13 @@
       <p id="note" class="note" aria-live="polite"></p>
     </aside>
   </main>
+
+  <footer class="strip" aria-label="How it works">
+    <span>LangGraph memory</span>
+    <span>NFC and camera hats</span>
+    <span>One entry in hats.json per hat</span>
+    <span>raven-1 evals</span>
+  </footer>
 
   <script src="static/app.js"></script>
 </body>
