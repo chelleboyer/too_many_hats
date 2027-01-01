@@ -90,6 +90,32 @@ function wearHat(name) {
   }
 }
 
+function cardLine(className, text) {
+  const line = document.createElement("span");
+  line.className = className;
+  line.textContent = text;
+  return line;
+}
+
+// A small picture of a hat for its card: a copy of the drawing the robot wears.
+function hatArt(name) {
+  const drawn = DRAWN_HATS.includes(name) ? name : "generic";
+  const art = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  art.setAttribute("viewBox", "60 36 220 100");
+  art.setAttribute("aria-hidden", "true");
+  art.classList.add("hat-art");
+  const copy = $(`hat-${drawn}`).cloneNode(true);
+  copy.removeAttribute("id");
+  copy.setAttribute("class", "hat-copy");
+  const label = copy.querySelector("text");
+  if (label) {
+    label.removeAttribute("id");
+    label.textContent = name;
+  }
+  art.append(copy);
+  return art;
+}
+
 // Draw one mode's controls: its hat buttons, and the story panel only where jobs pile up.
 function renderMode(name) {
   const mode = app.modes[name];
@@ -105,8 +131,10 @@ function renderMode(name) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.hat = hatName;
-    button.textContent = hatName;
-    button.title = hat.persona;
+    button.className = "hat-card";
+    button.append(hatArt(hatName), cardLine("hat-name", hatName), cardLine("hat-persona", hat.persona));
+    const detail = (hat.capabilities || []).join(" · ");
+    if (detail) button.append(cardLine("hat-detail", detail));
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => send("hat_placed", hatName));
     hats.append(button);
